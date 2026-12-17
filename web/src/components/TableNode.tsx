@@ -58,8 +58,14 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         }`}
       >
         <Handle type="target" position={Position.Left} id="in" style={{ background: "#6366f1" }} />
+        <Handle type="target" position={Position.Right} id="in:R" style={{ background: "#6366f1" }} />
+        <Handle type="source" position={Position.Right} id="out" style={{ opacity: 0 }} />
+        <Handle type="source" position={Position.Left} id="out:L" style={{ opacity: 0 }} />
         {lookups.map((c) => (
-          <Handle key={c.logicalName} type="source" position={Position.Right} id={c.logicalName} style={{ opacity: 0, background: "#a78bfa" }} />
+          <span key={c.logicalName}>
+            <Handle type="source" position={Position.Right} id={c.logicalName} style={{ opacity: 0, background: "#a78bfa" }} />
+            <Handle type="source" position={Position.Left} id={`${c.logicalName}:L`} style={{ opacity: 0, background: "#a78bfa" }} />
+          </span>
         ))}
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -84,6 +90,9 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
       }`}
     >
       <Handle type="target" position={Position.Left} id="in" style={{ top: 22, background: "#6366f1" }} />
+      <Handle type="target" position={Position.Right} id="in:R" style={{ top: 22, background: "#6366f1" }} />
+      <Handle type="source" position={Position.Right} id="out" style={{ top: 22, opacity: 0 }} />
+      <Handle type="source" position={Position.Left} id="out:L" style={{ top: 22, opacity: 0 }} />
       <div className={`flex items-center gap-2 border-b border-slate-700/70 px-3 py-2 ${meta.isCustom ? "bg-gradient-to-r from-indigo-600/30 to-violet-600/10" : "bg-slate-800/50"}`}>
         <button className="nodrag text-slate-400 hover:text-strong" onClick={() => setCollapsed((v) => !v)}>
           {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
@@ -114,7 +123,10 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
           return (
             <div key={c.logicalName} className={`relative border-b border-slate-800/70 px-3 py-1 ${match ? "bg-yellow-400/15" : ""} ${poly ? "bg-amber-500/[0.04]" : ""}`}>
               {c.targets?.length ? (
-                <Handle type="source" position={Position.Right} id={c.logicalName} style={{ background: poly ? "#f59e0b" : "#a78bfa", right: -4 }} />
+                <>
+                  <Handle type="source" position={Position.Right} id={c.logicalName} style={{ background: poly ? "#f59e0b" : "#a78bfa", right: -4 }} />
+                  <Handle type="source" position={Position.Left} id={`${c.logicalName}:L`} style={{ background: poly ? "#f59e0b" : "#a78bfa", left: -4 }} />
+                </>
               ) : null}
               <div className="flex items-center gap-2">
                 <span className="w-3.5 shrink-0">

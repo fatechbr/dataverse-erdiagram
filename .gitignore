@@ -7,3 +7,5 @@ config.json
 *.log
 config.json.bak
 config.json.tmp
+diagrams/
+*.dverd

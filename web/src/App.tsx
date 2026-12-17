@@ -351,6 +351,20 @@ function Inner() {
   }, [tables, meta, settings, inDiagram, colSearch, compact, setNodes]);
 
   const diagramEdges = useMemo(() => buildEdges(tables, meta, settings), [tables, meta, settings]);
+  /**
+   * Escolhe o lado de saída e de chegada pela posição relativa dos cartões:
+   * alvo à direita => sai da direita e entra pela esquerda; alvo à esquerda => o contrário;
+   * mesma coluna => sai e entra pela direita (curva em "C", sem dar a volta no cartão).
+   */
+  const handlesFor = (e: { source: string; target: string; column?: string; kind: string }, xs: Map<string, number>) => {
+    const dx = (xs.get(e.target) ?? 0) - (xs.get(e.source) ?? 0);
+    const nn = e.kind === "N:N";
+    if (dx >= 330) return { sourceHandle: nn ? "out" : e.column!, targetHandle: "in" };
+    if (dx <= -330) return { sourceHandle: nn ? "out:L" : `${e.column}:L`, targetHandle: "in:R" };
+    return { sourceHandle: nn ? "out" : e.column!, targetHandle: "in:R" };
+  };
+
+  const xs = useMemo(() => new Map(nodes.map((n) => [n.id, n.position.x])), [nodes]);
   const edges: Edge[] = useMemo(
     () =>
       diagramEdges.map((e) => {
@@ -360,8 +374,7 @@ function Inner() {
           id: e.id,
           source: e.source,
           target: e.target,
-          sourceHandle: e.column ?? "in",
-          targetHandle: "in",
+          ...handlesFor(e, xs),
           type: "default",
           label: e.kind === "N:N" ? e.label : `N:1 · ${e.label}`,
           labelBgPadding: [6, 3] as [number, number],
@@ -372,7 +385,7 @@ function Inner() {
           markerStart: e.kind === "N:N" ? { type: MarkerType.ArrowClosed, color } : undefined,
         };
       }),
-    [diagramEdges, selected],
+    [diagramEdges, selected, xs],
   );
 
   // ---- layout ----
