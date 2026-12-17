@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Globe, KeyRound, Maximize2, Minimize2, Plus, Workflow, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, Group, KeyRound, Maximize2, Minimize2, Plus, Workflow, X } from "lucide-react";
 import type { ColumnMeta, DiagramSettings, EntityMeta } from "../../../shared/types";
 import { CHOICE_TYPES, isPolymorphic, LOOKUP_TYPES, visibleColumns } from "../lib/diagram";
 
@@ -17,8 +17,12 @@ export interface Actions {
   add: (tables: string[]) => void;
   expand: (table: string) => void;
   remove: (table: string) => void;
+  /** Selects the table and every table connected to it, so the group can be dragged together. */
+  selectGroup: (table: string) => void;
 }
-export const ActionsCtx = createContext<Actions>({ toggleCompact: () => {}, add: () => {}, expand: () => {}, remove: () => {} });
+export const ActionsCtx = createContext<Actions>({ toggleCompact: () => {}, add: () => {}, expand: () => {}, remove: () => {}, selectGroup: () => {} });
+
+const GROUP_TITLE = "Select group: this table and all tables connected to it (or double-click the header)";
 
 const typeColor = (t: string) => {
   if (LOOKUP_TYPES.has(t)) return "text-violet-300 bg-violet-500/10";
@@ -53,8 +57,8 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
     const lookups = visibleColumns(meta, settings).filter((c) => c.targets?.length);
     return (
       <div
-        className={`w-[330px] rounded-xl border bg-gradient-to-r ${meta.isCustom ? "from-indigo-600/30 to-violet-600/10" : "from-slate-700/40 to-slate-800/40"} px-3 py-3 shadow-xl shadow-black/50 ${
-          selected ? "border-indigo-400 ring-2 ring-indigo-500/40" : "border-slate-600/80"
+        className={`drag-handle w-[330px] rounded-xl border bg-gradient-to-r ${meta.isCustom ? "from-indigo-600/30 to-violet-600/10" : "from-slate-700/40 to-slate-800/40"} px-3 py-3 shadow-xl shadow-black/50 ${
+          selected ? "border-indigo-400 ring-4 ring-indigo-500/50" : "border-slate-600/80"
         }`}
       >
         <Handle type="target" position={Position.Left} id="in" style={{ background: "#6366f1" }} />
@@ -67,11 +71,14 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
             <Handle type="source" position={Position.Left} id={`${c.logicalName}:L`} style={{ opacity: 0, background: "#a78bfa" }} />
           </span>
         ))}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" onDoubleClick={() => actions.selectGroup(id)}>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[14px] font-semibold text-strong">{meta.displayName}</div>
             <div className="mono truncate text-[10.5px] text-slate-400">{meta.logicalName}</div>
           </div>
+          <button title={GROUP_TITLE} className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.selectGroup(id)}>
+            <Group size={14} />
+          </button>
           <button title="Show columns" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
             <Maximize2 size={14} />
           </button>
@@ -86,14 +93,17 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
   return (
     <div
       className={`w-[330px] overflow-hidden rounded-xl border bg-node/95 shadow-xl shadow-black/50 backdrop-blur ${
-        selected ? "border-indigo-400 ring-2 ring-indigo-500/40" : "border-slate-700/80"
+        selected ? "border-indigo-400 ring-4 ring-indigo-500/50" : "border-slate-700/80"
       }`}
     >
       <Handle type="target" position={Position.Left} id="in" style={{ top: 22, background: "#6366f1" }} />
       <Handle type="target" position={Position.Right} id="in:R" style={{ top: 22, background: "#6366f1" }} />
       <Handle type="source" position={Position.Right} id="out" style={{ top: 22, opacity: 0 }} />
       <Handle type="source" position={Position.Left} id="out:L" style={{ top: 22, opacity: 0 }} />
-      <div className={`flex items-center gap-2 border-b border-slate-700/70 px-3 py-2 ${meta.isCustom ? "bg-gradient-to-r from-indigo-600/30 to-violet-600/10" : "bg-slate-800/50"}`}>
+      <div
+        onDoubleClick={() => actions.selectGroup(id)}
+        title="Drag to move · double-click to select the group"
+        className={`drag-handle flex items-center gap-2 border-b border-slate-700/70 px-3 py-2 ${meta.isCustom ? "bg-gradient-to-r from-indigo-600/30 to-violet-600/10" : "bg-slate-800/50"}`}>
         <button className="nodrag text-slate-400 hover:text-strong" onClick={() => setCollapsed((v) => !v)}>
           {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
         </button>
@@ -104,6 +114,9 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${meta.isCustom ? "bg-indigo-500/20 text-indigo-300" : "bg-slate-600/30 text-slate-300"}`}>
           {meta.isCustom ? "custom" : "system"}
         </span>
+        <button title={GROUP_TITLE} className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.selectGroup(id)}>
+          <Group size={14} />
+        </button>
         <button title="Abstract: show only the box, without columns" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
           <Minimize2 size={14} />
         </button>

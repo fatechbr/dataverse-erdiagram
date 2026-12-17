@@ -95,6 +95,11 @@ body {
 .react-flow__edge-textbg { fill: var(--c-surface2); }
 .react-flow__edge-text { fill: var(--c-edge-label); font-size: 10px; }
 .react-flow__handle { width: 8px; height: 8px; border: 2px solid var(--c-handle-border); }
+/* The grab cursor only where a table can be dragged (its header); the rest of the card is clickable. */
+.react-flow__node.draggable { cursor: default; }
+.react-flow__node .drag-handle { cursor: grab; }
+.react-flow__node.dragging .drag-handle { cursor: grabbing; }
+button:not(:disabled) { cursor: pointer; }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--c-scroll); border-radius: 8px; }

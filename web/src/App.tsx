@@ -7,11 +7,13 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   getNodesBounds,
   getViewportForBounds,
   useNodesState,
   useReactFlow,
   type Edge,
+  type OnSelectionChangeParams,
 } from "@xyflow/react";
 import { toPng } from "html-to-image";
 import {
@@ -41,6 +43,9 @@ import {
   Trash2,
   X,
   LogOut,
+  Hand,
+  SquareDashedMousePointer,
+  MousePointerClick,
 } from "lucide-react";
 import type {
   ColumnFilter,
@@ -258,6 +263,15 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   const [ignoreBase, setIgnoreBase] = useState(true);
   const [colSearch, setColSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  /** Canvas mode: dragging the background moves the canvas ("pan") or draws a selection box ("select"). */
+  const [selectMode, setSelectMode] = useState(() => localStorage.getItem("dverd.selectMode") === "1");
+  useEffect(() => localStorage.setItem("dverd.selectMode", selectMode ? "1" : "0"), [selectMode]);
+  /** The multi-selection hint goes away once the user has selected several tables or closed it. */
+  const [hintDone, setHintDone] = useState(() => localStorage.getItem("dverd.multiSelectHint") === "done");
+  const finishHint = () => {
+    localStorage.setItem("dverd.multiSelectHint", "done");
+    setHintDone(true);
+  };
   const [compact, setCompact] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   /** Long loads: shows a centered progress card. total 0 = still working out how many. */
@@ -354,6 +368,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
           return {
             id: t,
             type: "table" as const,
+            dragHandle: ".drag-handle", // only the header moves the table; the columns stay clickable
             position: old?.position ?? posRef.current[t] ?? { x: 0, y: 0 },
             data: { meta: meta[t], settings, inDiagram, search: colSearch, compact: compact.has(t) },
             measured: old?.measured,
@@ -400,6 +415,117 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
       }),
     [diagramEdges, selected, xs],
   );
+
+  // ---- multi-selection ----
+  const selectedIds = useMemo(() => nodes.filter((n) => n.selected).map((n) => n.id), [nodes]);
+
+  /** Every table reachable from `start` through the relationship lines (direction ignored). */
+  const groupOf = (start: string): Set<string> => {
+    const adj = new Map<string, string[]>();
+    for (const e of diagramEdges) {
+      adj.set(e.source, [...(adj.get(e.source) ?? []), e.target]);
+      adj.set(e.target, [...(adj.get(e.target) ?? []), e.source]);
+    }
+    const seen = new Set([start]);
+    const stack = [start];
+    while (stack.length) for (const n of adj.get(stack.pop()!) ?? []) if (!seen.has(n)) (seen.add(n), stack.push(n));
+    return seen;
+  };
+
+  const selectOnly = (ids: Set<string>) => {
+    setSelected(null);
+    setNodes((ns) => ns.map((n) => ({ ...n, selected: ids.has(n.id) })));
+  };
+
+  const selectGroup = (t: string) => {
+    const ids = groupOf(t);
+    selectOnly(ids);
+    if (ids.size > 1) finishHint();
+    else setError(`${t} has no relationship lines to other tables in the diagram.`);
+  };
+
+  // Hand mode: the left button moves the canvas, so a right-drag on the background draws the selection box.
+  // (Select mode is the mirror: left-drag selects, right-drag moves; that one is built into React Flow.)
+  const mainRef = useRef<HTMLElement>(null);
+  const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const onCanvasPointerDown = (e: React.PointerEvent) => {
+    if (selectMode || e.button !== 2) return;
+    const target = e.target as HTMLElement;
+    if (!target.closest(".react-flow__pane") || target.closest(".react-flow__node")) return;
+    const start = { x: e.clientX, y: e.clientY };
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    let cur = start;
+    const move = (ev: PointerEvent) => {
+      cur = { x: ev.clientX, y: ev.clientY };
+      setBox({ x0: start.x, y0: start.y, x1: cur.x, y1: cur.y });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setBox(null);
+      if (Math.abs(cur.x - start.x) < 4 && Math.abs(cur.y - start.y) < 4) return; // a click, not a drag
+      const a = rf.screenToFlowPosition({ x: Math.min(start.x, cur.x), y: Math.min(start.y, cur.y) });
+      const b = rf.screenToFlowPosition({ x: Math.max(start.x, cur.x), y: Math.max(start.y, cur.y) });
+      const ids = new Set<string>();
+      for (const n of rf.getNodes()) {
+        const w = n.measured?.width ?? 330;
+        const h = n.measured?.height ?? 80;
+        const hit = n.position.x < b.x && n.position.x + w > a.x && n.position.y < b.y && n.position.y + h > a.y;
+        if (hit || (additive && n.selected)) ids.add(n.id);
+      }
+      selectOnly(ids);
+      if (ids.size > 1) finishHint();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  /** No browser menu on the canvas background: the right button pans or selects there. */
+  const onCanvasContextMenu = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest(".react-flow__pane") && !target.closest(".react-flow__node")) e.preventDefault();
+  };
+
+  // Esc clears the multi-selection (not while typing in a field).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
+      setNodes((ns) => (ns.some((n) => n.selected) ? ns.map((n) => ({ ...n, selected: false })) : ns));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setNodes]);
+
+  const onSelectionChange = useCallback(({ nodes: sel }: OnSelectionChangeParams) => {
+    if (sel.length > 1) {
+      setSelected(null); // several tables: the details panel of a single table does not apply
+      if (localStorage.getItem("dverd.multiSelectHint") !== "done") {
+        localStorage.setItem("dverd.multiSelectHint", "done");
+        setHintDone(true);
+      }
+    }
+  }, []);
+
+  /** Lays out only the selected tables, keeping the group where it is. */
+  const arrangeSelection = () => {
+    const sel = nodes.filter((n) => n.selected);
+    if (sel.length < 2) return;
+    const pos = layoutGraph(
+      sel.map((n) => ({ id: n.id, width: 330, height: n.measured?.height ?? estimate(n.data.meta) })),
+      diagramEdges,
+    );
+    const minX = Math.min(...sel.map((n) => n.position.x));
+    const minY = Math.min(...sel.map((n) => n.position.y));
+    const pMinX = Math.min(...sel.map((n) => pos[n.id].x));
+    const pMinY = Math.min(...sel.map((n) => pos[n.id].y));
+    setNodes((ns) => ns.map((n) => (n.selected ? { ...n, position: { x: pos[n.id].x - pMinX + minX, y: pos[n.id].y - pMinY + minY } } : n)));
+    setPosVersion((v) => v + 1);
+  };
+
+  const removeSelection = async () => {
+    const ids = new Set(selectedIds);
+    if (!(await confirmAsk({ title: "Remove tables", message: `Remove the ${ids.size} selected tables from the diagram? Dataverse is not changed.`, confirmLabel: "Remove", danger: true }))) return;
+    setTables((ts) => ts.filter((t) => !ids.has(t)));
+  };
 
   // ---- layout ----
   const estimate = (m: EntityMeta) => {
@@ -558,9 +684,10 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
         setAsk({ display: m.displayName, items });
       },
       remove: removeTable,
+      selectGroup,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [meta, settings, inDiagram, ignoreBase, tables, env, nodes],
+    [meta, settings, inDiagram, ignoreBase, tables, env, nodes, diagramEdges],
   );
 
   // ---- save / open / export ----
@@ -933,7 +1060,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
         </div>
 
         {/* Canvas */}
-        <main className="relative min-w-0 flex-1">
+        <main ref={mainRef} className="relative min-w-0 flex-1" onPointerDownCapture={onCanvasPointerDown} onContextMenu={onCanvasContextMenu}>
           <div className="absolute left-3 right-3 top-3 z-10 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-surface/90 px-2 py-1.5 backdrop-blur">
             <div className="w-64 min-w-[140px] shrink">
               <input
@@ -977,6 +1104,25 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
             <IconBtn title="Auto-arrange" onClick={autoLayout} disabled={!tables.length}>
               <LayoutGrid size={16} />
             </IconBtn>
+            <div className="mx-1 h-6 w-px shrink-0 bg-slate-800" />
+            <div className="flex shrink-0 items-center rounded-lg border border-slate-700 p-0.5" role="group" aria-label="Canvas mode">
+              <button
+                title="Hand: left-drag on the background moves the canvas; right-drag selects an area"
+                aria-pressed={!selectMode}
+                onClick={() => setSelectMode(false)}
+                className={`grid h-7 w-8 place-items-center rounded-md ${!selectMode ? "bg-indigo-600/30 text-strong" : "text-slate-400 hover:bg-slate-800"}`}
+              >
+                <Hand size={15} />
+              </button>
+              <button
+                title="Select: left-drag on the background selects an area; right-drag moves the canvas"
+                aria-pressed={selectMode}
+                onClick={() => setSelectMode(true)}
+                className={`grid h-7 w-8 place-items-center rounded-md ${selectMode ? "bg-indigo-600/30 text-strong" : "text-slate-400 hover:bg-slate-800"}`}
+              >
+                <SquareDashedMousePointer size={15} />
+              </button>
+            </div>
             <div className="flex-1" />
             <ExportMenu
               disabled={!tables.length}
@@ -988,6 +1134,57 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
               ]}
             />
           </div>
+
+          {box && mainRef.current && (() => {
+            const r = mainRef.current.getBoundingClientRect();
+            return (
+              <div
+                className="pointer-events-none absolute z-20 rounded-sm border border-indigo-400 bg-indigo-500/10"
+                style={{
+                  left: Math.min(box.x0, box.x1) - r.left,
+                  top: Math.min(box.y0, box.y1) - r.top,
+                  width: Math.abs(box.x1 - box.x0),
+                  height: Math.abs(box.y1 - box.y0),
+                }}
+              />
+            );
+          })()}
+
+          {selectedIds.length > 1 && (
+            <div className="absolute left-1/2 top-[72px] z-20 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-indigo-500/50 bg-slate-900/95 px-3 py-1.5 shadow-xl">
+              <span className="whitespace-nowrap text-[12.5px] text-slate-200">
+                <b className="text-strong">{selectedIds.length} tables selected</b>
+                <span className="text-slate-400"> · drag any of them to move the group</span>
+              </span>
+              <div className="h-5 w-px bg-slate-700" />
+              <button onClick={arrangeSelection} title="Arrange only the selected tables, in place" className="flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-slate-300 hover:bg-slate-800">
+                <LayoutGrid size={13} /> Arrange
+              </button>
+              <button onClick={removeSelection} title="Remove the selected tables from the diagram" className="flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-slate-300 hover:bg-slate-800 hover:text-rose-300">
+                <Trash2 size={13} /> Remove
+              </button>
+              <button onClick={() => selectOnly(new Set())} title="Clear the selection (Esc or click the background)" className="grid h-6 w-6 place-items-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-strong">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          {!hintDone && tables.length > 1 && selectedIds.length < 2 && (
+            <div className="absolute bottom-4 left-14 z-10 flex max-w-[calc(100%-260px)] items-start gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-2 text-[11.5px] text-slate-300 shadow-lg">
+              <MousePointerClick size={15} className="mt-0.5 shrink-0 text-indigo-300" />
+              <div>
+                <div className="font-medium text-slate-200">Move several tables at once</div>
+                <div className="text-slate-400">
+                  Double-click a table header to select its whole group · {selectMode ? "left" : "right"}-drag on the background (or{" "}
+                  <kbd className="mono text-slate-300">Shift</kbd> + drag) to select an area · <kbd className="mono text-slate-300">Ctrl</kbd> + click to add a table. Then
+                  drag any selected table.
+                </div>
+              </div>
+              <button onClick={finishHint} title="Hide this tip" className="text-slate-500 hover:text-strong">
+                <X size={13} />
+              </button>
+            </div>
+          )}
 
           {busy && progress && (
             <div className="absolute inset-0 z-30 grid place-items-center bg-canvas/50 backdrop-blur-[1px]" role="status" aria-live="polite">
@@ -1040,8 +1237,17 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
               if (c.some((x) => x.type === "position" && x.dragging === false)) setPosVersion((v) => v + 1);
               onNodesChange(c);
             }}
-            onNodeClick={(_, n) => setSelected(n.id)}
+            onNodeClick={(e, n) => {
+              if (e.ctrlKey || e.metaKey || e.shiftKey) return; // adding to a multi-selection
+              setSelected(n.id);
+            }}
             onPaneClick={() => setSelected(null)}
+            onSelectionChange={onSelectionChange}
+            selectionOnDrag={selectMode}
+            panOnDrag={selectMode ? [1, 2] : [0, 1]}
+            selectionMode={SelectionMode.Partial}
+            deleteKeyCode={null} // tables are removed with the buttons, never by a stray Backspace
+            zoomOnDoubleClick={false} // double-click on a table header selects its group
             minZoom={0.05}
             maxZoom={2}
             fitView
