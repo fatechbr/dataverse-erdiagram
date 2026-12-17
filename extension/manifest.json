@@ -21,5 +21,12 @@
   "background": {
     "service_worker": "background.js"
   },
-  "host_permissions": ["https://*.dynamics.com/*", "https://callbackurl/*"]
+  "permissions": ["storage", "webRequest", "webNavigation", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["https://*.dynamics.com/*", "https://login.microsoftonline.com/*", "https://callbackurl/*"],
+  "web_accessible_resources": [
+    {
+      "resources": ["auth.html", "auth.js"],
+      "matches": ["https://login.microsoftonline.com/*", "https://callbackurl/*"]
+    }
+  ]
 }

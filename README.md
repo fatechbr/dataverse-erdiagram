@@ -40,7 +40,7 @@ npm run build:extension   # output: dist/extension
 
 Open `chrome://extensions` or `edge://extensions`, turn on **Developer mode**, click **Load unpacked** and select `dist/extension`. Click the toolbar button, enter your environment URL and choose **Connect and get token**.
 
-The extension signs in the same way as Dataverse REST Builder: the OAuth implicit flow with the well-known public client `51f81489-12ee-4a9e-aaae-a2591f45987d` and the redirect URI `https://callbackurl`. The extension reads the token from the sign-in tab and closes it. Most organizations already allow this client, so no admin approval is needed.
+The extension signs in like Dataverse REST Builder, in the same tab, with the OAuth implicit flow, the public client `51f81489-12ee-4a9e-aaae-a2591f45987d` that Microsoft provides for Dataverse tools and the redirect URI `https://callbackurl`. The extension reads the token from Microsoft's final redirect, and a network rule scoped to the sign-in tab sends it back to the app before it reaches `https://callbackurl`. Both extensions can be installed side by side without taking over each other's sign-in. Most organizations already allow this client, so no admin approval is needed.
 
 ### Website
 

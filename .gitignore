@@ -9,3 +9,4 @@ config.json.bak
 config.json.tmp
 diagrams/
 *.dverd
+.dataverse-rest-builder/

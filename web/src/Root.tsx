@@ -4,7 +4,7 @@ import App from "./App";
 import { Landing } from "./components/Landing";
 import { connect, disconnect, initAuth, tokenProvider } from "./lib/auth";
 import { isExtension } from "./lib/clientId";
-import { extConnect, extDisconnect, extRestore, extTokenProvider, type ExtToken } from "./lib/extAuth";
+import { extCompleteRedirect, extConnect, extDisconnect, extRestore, extTokenProvider, type ExtToken } from "./lib/extAuth";
 import { endBrowserSession, startBrowserSession, type Mode } from "./lib/session";
 
 const MODE_KEY = "dverd.mode";
@@ -23,8 +23,14 @@ export default function Root() {
 
   useEffect(() => {
     if (ext) {
-      const t = extRestore();
-      setPhase(t ? extPhase(t) : { name: "landing" });
+      // Returning from the Microsoft sign-in in this tab, or a reload of a signed-in tab.
+      extCompleteRedirect()
+        .then((back) => {
+          if (back?.error) return setPhase({ name: "landing", error: back.error });
+          const t = back?.token ?? extRestore();
+          setPhase(t ? extPhase(t) : { name: "landing" });
+        })
+        .catch((e) => setPhase({ name: "landing", error: String(e?.message ?? e) }));
       return;
     }
     if (sessionStorage.getItem(MODE_KEY) === "server") {
@@ -55,8 +61,9 @@ export default function Root() {
         error={phase.error}
         extension={ext}
         onConnect={async (url) => {
-          if (ext) setPhase(extPhase(await extConnect(url)));
-          else await connect(url); // navigates to Microsoft and comes back through initAuth
+          // Both navigate this tab to Microsoft and come back with the token.
+          if (ext) await extConnect(url);
+          else await connect(url);
         }}
         onAdvanced={
           ext

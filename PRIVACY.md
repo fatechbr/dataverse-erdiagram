@@ -18,7 +18,9 @@ Dataverse ER Diagram does not collect, store, sell or share any personal data. I
 ## Permissions
 
 - `https://*.dynamics.com/*`: to call the Dataverse Web API of the environment you sign in to.
-- `https://callbackurl/*`: used only as the OAuth redirect address. The extension reads the access token from the sign-in tab when it reaches this address and closes the tab. The address is never loaded.
+- `https://login.microsoftonline.com/*`, `webRequest` and `webNavigation`: to read the address Microsoft sends the sign-in tab to at the end of the sign-in, which carries the access token. Only tabs where the extension itself started a sign-in are considered. Nothing else is read or changed.
+- `https://callbackurl/*` and `declarativeNetRequestWithHostAccess`: the OAuth redirect address. A rule that applies only to the sign-in tab sends it to a page of the extension instead, so the address is never loaded.
+- `storage`: to pass the token from the extension's service worker to its page and to remember which tab started the sign-in. It uses session storage, which lives in memory and is cleared when the browser closes.
 
 ## Third parties
 

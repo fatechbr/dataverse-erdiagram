@@ -119,7 +119,7 @@ export function Landing({
               className="mt-5 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-4 text-[16px] font-semibold shadow-lg shadow-violet-900/40 transition hover:from-violet-500 hover:to-indigo-500 disabled:opacity-60"
             >
               {busy ? <Loader2 size={19} className="animate-spin" /> : <ArrowRight size={19} />}
-              {busy ? (extension ? "Waiting for Microsoft sign-in…" : "Redirecting to Microsoft…") : "Connect and get token"}
+              {busy ? "Redirecting to Microsoft…" : "Connect and get token"}
             </button>
 
             <div className="mt-5 grid gap-2 text-[12px] text-white/55">
@@ -157,7 +157,7 @@ export function Landing({
                   <p className="mt-2 text-[11.5px] leading-relaxed text-white/45">
                     Leave blank to use the default. To use an app registration your organization already approved, paste its client ID.
                     {extension
-                      ? ` It must allow the redirect URI ${EXT_REDIRECT} (public client).`
+                      ? ` It must be a public client that allows the implicit flow with the redirect URI ${EXT_REDIRECT}.`
                       : ` It needs a single-page application redirect URI for ${location.origin}/ and the Dynamics CRM user_impersonation permission.`}
                   </p>
                   {onAdvanced && (
