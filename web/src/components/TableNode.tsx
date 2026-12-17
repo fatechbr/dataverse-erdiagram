@@ -1,8 +1,9 @@
-import { createContext, memo, useContext, useEffect, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
 import { ChevronDown, ChevronRight, Globe, Group, KeyRound, Maximize2, Minimize2, Plus, Workflow, X } from "lucide-react";
 import type { ColumnMeta, DiagramSettings, EntityMeta } from "../../../shared/types";
 import { CHOICE_TYPES, isPolymorphic, LOOKUP_TYPES, visibleColumns } from "../lib/diagram";
+import { clampHandleY } from "../lib/handleY";
 
 export interface NodeData extends Record<string, unknown> {
   meta: EntityMeta;
@@ -48,9 +49,26 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
 
   const optionsOpen = (c: ColumnMeta) => !!c.optionSet && (settings.showOptions !== toggled.has(c.logicalName));
 
+  // Lookup handles are drawn on the node box (not inside the scrolling list) at the row height clamped to the visible list,
+  // so a row scrolled out of view does not send its relationship line far below the table.
+  const listRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const [handleY, setHandleY] = useState<Record<string, number>>({});
+  const measure = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const next: Record<string, number> = {};
+    for (const [name, el] of rowRefs.current) next[name] = clampHandleY(list.offsetTop, el.offsetTop + 14, list.scrollTop, list.clientHeight);
+    setHandleY((prev) => {
+      const keys = Object.keys(next);
+      return keys.length === Object.keys(prev).length && keys.every((k) => prev[k] === next[k]) ? prev : next;
+    });
+  }, []);
+  useLayoutEffect(measure);
+
   useEffect(() => {
     update(id);
-  }, [id, cols.length, collapsed, toggled, settings.showOptions, compact, update]);
+  }, [id, cols.length, collapsed, toggled, settings.showOptions, compact, handleY, update]);
 
   if (compact) {
     // Box only. Invisible handles keep the lookup arrows leaving the table.
@@ -128,19 +146,27 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         </button>
       </div>
 
-      <div className="nowheel nodrag max-h-[460px] overflow-y-auto">
+      {cols.map((c) =>
+        c.targets?.length ? (
+          <span key={c.logicalName}>
+            <Handle type="source" position={Position.Right} id={c.logicalName} style={{ top: handleY[c.logicalName] ?? 22, background: isPolymorphic(c) ? "#f59e0b" : "#a78bfa", right: -4 }} />
+            <Handle type="source" position={Position.Left} id={`${c.logicalName}:L`} style={{ top: handleY[c.logicalName] ?? 22, background: isPolymorphic(c) ? "#f59e0b" : "#a78bfa", left: -4 }} />
+          </span>
+        ) : null,
+      )}
+      <div ref={listRef} onScroll={measure} className="nowheel nodrag relative max-h-[460px] overflow-y-auto">
         {cols.length === 0 && <div className="px-3 py-3 text-slate-500">No columns match this filter</div>}
         {cols.map((c) => {
           const match = q && (c.logicalName.includes(q) || c.displayName.toLowerCase().includes(q));
           const poly = isPolymorphic(c);
           return (
-            <div key={c.logicalName} className={`relative border-b border-slate-800/70 px-3 py-1 ${match ? "bg-yellow-400/15" : ""} ${poly ? "bg-amber-500/[0.04]" : ""}`}>
-              {c.targets?.length ? (
-                <>
-                  <Handle type="source" position={Position.Right} id={c.logicalName} style={{ background: poly ? "#f59e0b" : "#a78bfa", right: -4 }} />
-                  <Handle type="source" position={Position.Left} id={`${c.logicalName}:L`} style={{ background: poly ? "#f59e0b" : "#a78bfa", left: -4 }} />
-                </>
-              ) : null}
+            <div
+              key={c.logicalName}
+              ref={(el) => {
+                if (!el) rowRefs.current.delete(c.logicalName);
+                else if (c.targets?.length) rowRefs.current.set(c.logicalName, el);
+              }}
+              className={`relative border-b border-slate-800/70 px-3 py-1 ${match ? "bg-yellow-400/15" : ""} ${poly ? "bg-amber-500/[0.04]" : ""}`}>
               <div className="flex items-center gap-2">
                 <span className="w-3.5 shrink-0">
                   {c.isPrimaryId ? <KeyRound size={12} className="text-yellow-400" /> : null}
