@@ -745,7 +745,7 @@ function Inner() {
       <div className="flex h-full">
         {/* Sidebar */}
         <div
-          className={`relative shrink-0 transition-[width] duration-200 ${pinned ? "w-[340px]" : "w-12"}`}
+          className={`relative shrink-0 transition-[width] duration-200 ${pinned ? "w-[340px]" : "w-16"}`}
           onMouseEnter={() => {
             window.clearTimeout(hoverTimer.current);
             setHover(true);
@@ -759,14 +759,12 @@ function Inner() {
         >
         <aside
           className={`flex h-full flex-col overflow-hidden border-r border-slate-800 bg-surface transition-[width] duration-200 ${
-            pinned ? "w-[340px]" : `absolute left-0 top-0 z-40 ${expanded ? "w-[340px] shadow-2xl shadow-black/50" : "w-12"}`
+            pinned ? "w-[340px]" : `absolute left-0 top-0 z-40 ${expanded ? "w-[340px] shadow-2xl shadow-black/50" : "w-16"}`
           }`}
         >
           {!expanded && (
             <div className="flex flex-col items-center gap-3 py-3 text-slate-400">
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
-                <LayoutGrid size={16} />
-              </div>
+              <img src="/icon.png" alt="" className="h-[53px] w-[53px] rounded-xl" />
               <button title="Pin menu open" aria-label="Pin menu open" onClick={() => setPinned(true)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-800">
                 <PanelLeftOpen size={16} />
               </button>
@@ -780,9 +778,7 @@ function Inner() {
           <div className={expanded ? "flex min-h-0 w-[340px] flex-1 flex-col" : "hidden"}>
           <div className="border-b border-slate-800 px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
-                <LayoutGrid size={15} />
-              </div>
+              <img src="/icon.png" alt="" className="h-[53px] w-[53px] rounded-xl" />
               <div>
                 <div className="text-[13px] font-semibold text-strong">Dataverse ER Diagram</div>
                 <div className="text-[10.5px] text-slate-500">Visual table modeling</div>

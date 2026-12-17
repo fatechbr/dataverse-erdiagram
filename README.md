@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.png" width="120" alt="Dataverse ER Diagram"></p>
+
 ﻿# Dataverse ER Diagram
 
 Visual entity-relationship diagrams for Microsoft Dataverse. Search tables or load a whole solution, follow lookups, and get a clean, zoomable diagram you can save, share and export as Markdown, Mermaid or PNG.
