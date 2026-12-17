@@ -289,6 +289,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   const [saved, setSaved] = useState<SavedDiagramInfo[]>([]);
   const [diffs, setDiffs] = useState<EntityDiff[]>([]);
   const [incomingQ, setIncomingQ] = useState("");
+  const [outgoingQ, setOutgoingQ] = useState("");
   const [nodes, setNodes, onNodesChange] = useNodesState<TableFlowNode>([]);
   const posRef = useRef<Record<string, { x: number; y: number }>>({});
   const createdAt = useRef(new Date().toISOString());
@@ -453,6 +454,12 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   const selectOnly = (ids: Set<string>) => {
     setSelected(null);
     setNodes((ns) => ns.map((n) => ({ ...n, selected: ids.has(n.id) })));
+  };
+
+  /** Selects one table the same way a click on it does: selection border on the card plus its details panel. */
+  const selectTable = (t: string) => {
+    setNodes((ns) => ns.map((n) => (n.selected === (n.id === t) ? n : { ...n, selected: n.id === t })));
+    setSelected(t);
   };
 
   const selectGroup = (t: string) => {
@@ -910,6 +917,18 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
       .filter((r) => !q || `${r.referencingEntity} ${r.referencingAttribute}`.includes(q))
       .slice(0, 80);
   }, [sel, inDiagram, incomingQ]);
+  /** Tables the selected table points to through its own lookups (one entry per lookup column and target). */
+  const outgoingAll = useMemo(() => {
+    if (!sel) return [];
+    return sel.columns
+      .filter((c) => c.targets?.length && !/^(createdby|modifiedby|createdonbehalfby|modifiedonbehalfby|ownerid|owninguser|owningteam|owningbusinessunit)$/.test(c.logicalName))
+      .flatMap((c) => c.targets!.map((target) => ({ column: c, target })))
+      .sort((a, b) => Number(inDiagram.has(a.target)) - Number(inDiagram.has(b.target)) || a.target.localeCompare(b.target));
+  }, [sel, inDiagram]);
+  const outgoing = useMemo(() => {
+    const q = outgoingQ.toLowerCase();
+    return outgoingAll.filter((o) => !q || `${o.target} ${o.column.logicalName} ${o.column.displayName}`.toLowerCase().includes(q)).slice(0, 80);
+  }, [outgoingAll, outgoingQ]);
 
   /** Details of the selected relationship line: both tables, the lookup column and the Dataverse relationship. */
   const edgeInfo = useMemo(() => {
@@ -1069,7 +1088,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
                     <button
                       className="mono min-w-0 truncate text-left text-[11.5px] text-slate-300"
                       onClick={() => {
-                        setSelected(t);
+                        selectTable(t);
                         const n = rf.getNode(t);
                         if (n) rf.fitView({ nodes: [n], duration: 400, maxZoom: 1, padding: 0.4 });
                       }}
@@ -1320,6 +1339,37 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto">
+              <Section title={`References (${outgoingAll.length})`}>
+                <input
+                  value={outgoingQ}
+                  onChange={(e) => setOutgoingQ(e.target.value)}
+                  placeholder="Filter…"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 outline-none focus:border-indigo-500"
+                />
+                <div className="space-y-0.5">
+                  {outgoing.map(({ column: c, target }) => {
+                    const here = inDiagram.has(target);
+                    return (
+                      <button
+                        key={`${c.logicalName}->${target}`}
+                        onClick={() => (here ? selectTable(target) : addTables([target]))}
+                        title={here ? "Already in the diagram: show this table" : "Add this table to the diagram"}
+                        className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-800"
+                      >
+                        <span className="min-w-0">
+                          <span className={`mono block truncate text-[11.5px] ${here ? "text-slate-400" : "text-slate-200"}`}>{target}</span>
+                          <span className="mono block truncate text-[10px] text-slate-500">
+                            via {c.logicalName}
+                            {isPolymorphic(c) ? " · polymorphic" : ""}
+                          </span>
+                        </span>
+                        <span className={here ? "text-slate-500" : "text-indigo-400"}>{here ? "›" : "+"}</span>
+                      </button>
+                    );
+                  })}
+                  {!outgoingAll.length && <div className="text-slate-500">This table has no lookups.</div>}
+                </div>
+              </Section>
               <Section title={`Referenciada por (${sel.relationships.filter((r) => r.kind === "1:N").length})`}>
                 <input
                   value={incomingQ}
@@ -1362,7 +1412,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
           const color = e.kind === "N:N" ? "#34d399" : e.polymorphic ? "#f59e0b" : "#8b5cf6";
           const kindLabel = e.kind === "N:N" ? "Many-to-many (N:N)" : "Many-to-one (N:1)";
           const TableLink = ({ role, name, m }: { role: string; name: string; m?: EntityMeta }) => (
-            <button onClick={() => setSelected(name)} title="Show this table's details" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-slate-800">
+            <button onClick={() => selectTable(name)} title="Show this table's details" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-slate-800">
               <span className="min-w-0">
                 <span className="block text-[10px] uppercase tracking-wide text-slate-500">{role}</span>
                 <span className="block truncate text-[12.5px] text-slate-200">{m?.displayName ?? name}</span>
