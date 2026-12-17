@@ -6,7 +6,7 @@ export interface LayoutNode {
   height: number;
 }
 
-/** Layout em camadas (esquerda → direita). Retorna posição do canto superior esquerdo de cada nó. */
+/** Layered layout (left → right). Returns the top-left position of each node. */
 export function layoutGraph(nodes: LayoutNode[], edges: { source: string; target: string }[]): Record<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
   g.setGraph({ rankdir: "LR", nodesep: 50, ranksep: 140, marginx: 20, marginy: 20 });

@@ -18,7 +18,7 @@ export function toMermaid(tables: string[], meta: Record<string, EntityMeta>, s:
       const keys = [c.isPrimaryId ? "PK" : c.targets?.length ? "FK" : ""].filter(Boolean).join(",");
       const notes: string[] = [];
       if (c.displayName && c.displayName !== c.logicalName) notes.push(c.displayName);
-      if (isPolymorphic(c)) notes.push(`polimórfico → ${c.targets!.join(" | ")}`);
+      if (isPolymorphic(c)) notes.push(`polymorphic → ${c.targets!.join(" | ")}`);
       if (c.optionSet) notes.push(`choice ${optionSetLabel(c)}`);
       L.push(`    ${mermaidType(c.type)} ${c.logicalName}${keys ? " " + keys : ""}${notes.length ? ` "${clean(notes.join("; "))}"` : ""}`);
     }
@@ -34,7 +34,7 @@ export function toMermaid(tables: string[], meta: Record<string, EntityMeta>, s:
 function colDetails(c: ColumnMeta): string {
   const d: string[] = [];
   if (c.targets?.length) {
-    d.push(isPolymorphic(c) ? `**Lookup polimórfico** → ${c.targets.map((x) => `\`${x}\``).join(", ")}` : `Lookup → \`${c.targets[0]}\``);
+    d.push(isPolymorphic(c) ? `**Polymorphic lookup** → ${c.targets.map((x) => `\`${x}\``).join(", ")}` : `Lookup → \`${c.targets[0]}\``);
   }
   if (c.optionSet) {
     const kind = c.optionSet.isGlobal ? `Choice **global** \`${c.optionSet.name}\`` : "Choice **local**";
@@ -54,43 +54,43 @@ export function toMarkdown(args: {
 }): string {
   const { name, environment, solution, tables, meta, settings } = args;
   const compact = args.compact ?? new Set<string>();
-  const filterLabel = { all: "todas as colunas", custom: "somente colunas customizadas", system: "somente colunas de sistema" }[settings.columnFilter];
+  const filterLabel = { all: "all columns", custom: "custom columns only", system: "system columns only" }[settings.columnFilter];
   const set = new Set(tables);
   const L: string[] = [];
   L.push(`# ${name}`, "");
-  L.push(`- Ambiente: \`${environment}\``);
+  L.push(`- Environment: \`${environment}\``);
   if (solution) L.push(`- Solution: \`${solution}\``);
-  L.push(`- Gerado em: ${new Date().toISOString()}`);
-  L.push(`- Filtro de colunas: ${filterLabel}${settings.hideAudit ? " (sem colunas de auditoria)" : ""}`);
-  L.push(`- Tabelas: ${tables.length}`, "");
-  L.push("## Diagrama de relacionamento", "", "```mermaid", toMermaid(tables, meta, settings, compact), "```", "");
-  L.push("## Índice", "");
+  L.push(`- Generated at: ${new Date().toISOString()}`);
+  L.push(`- Column filter: ${filterLabel}${settings.hideAudit ? " (audit columns hidden)" : ""}`);
+  L.push(`- Tables: ${tables.length}`, "");
+  L.push("## Entity relationship diagram", "", "```mermaid", toMermaid(tables, meta, settings, compact), "```", "");
+  L.push("## Index", "");
   for (const t of tables) if (meta[t]) L.push(`- [${meta[t].displayName}](#${t}) — \`${t}\``);
   L.push("");
   for (const t of tables) {
     const m = meta[t];
     if (!m) continue;
     if (compact.has(t)) {
-      L.push(`## ${t}`, "", `**${m.displayName}** · ${m.isCustom ? "tabela customizada" : "tabela de sistema"} · _abstraída (colunas omitidas)_`, "");
+      L.push(`## ${t}`, "", `**${m.displayName}** · ${m.isCustom ? "custom table" : "system table"} · _abstracted (columns omitted)_`, "");
       continue;
     }
     const cols = visibleColumns(m, settings);
     L.push(`## ${t}`, "");
-    L.push(`**${m.displayName}** · ${m.isCustom ? "tabela customizada" : "tabela de sistema"} · PK \`${m.primaryIdAttribute}\`${m.primaryNameAttribute ? ` · nome \`${m.primaryNameAttribute}\`` : ""}`, "");
-    L.push("### Colunas", "", "| Coluna | Nome de exibição | Tipo | Origem | Obrig. | Detalhes |", "|---|---|---|---|---|---|");
+    L.push(`**${m.displayName}** · ${m.isCustom ? "custom table" : "system table"} · PK \`${m.primaryIdAttribute}\`${m.primaryNameAttribute ? ` · name \`${m.primaryNameAttribute}\`` : ""}`, "");
+    L.push("### Columns", "", "| Column | Display name | Type | Origin | Required | Details |", "|---|---|---|---|---|---|");
     for (const c of cols) {
-      const req = c.required === "SystemRequired" || c.required === "ApplicationRequired" ? "sim" : c.required === "Recommended" ? "recomendado" : "";
-      L.push(`| \`${c.logicalName}\`${c.isPrimaryId ? " 🔑" : ""} | ${clean(c.displayName)} | ${c.type} | ${c.isCustom ? "custom" : "sistema"} | ${req} | ${colDetails(c)} |`);
+      const req = c.required === "SystemRequired" || c.required === "ApplicationRequired" ? "yes" : c.required === "Recommended" ? "recommended" : "";
+      L.push(`| \`${c.logicalName}\`${c.isPrimaryId ? " 🔑" : ""} | ${clean(c.displayName)} | ${c.type} | ${c.isCustom ? "custom" : "system"} | ${req} | ${colDetails(c)} |`);
     }
     L.push("");
     const out = cols.filter((c) => c.targets?.length);
     const incoming = m.relationships.filter((r) => r.kind === "1:N" && r.referencedEntity === t);
     const nn = m.relationships.filter((r) => r.kind === "N:N");
-    L.push("### Relacionamentos", "");
-    if (!out.length && !incoming.length && !nn.length) L.push("_Nenhum._", "");
+    L.push("### Relationships", "");
+    if (!out.length && !incoming.length && !nn.length) L.push("_None._", "");
     for (const c of out) {
       for (const target of c.targets!) {
-        L.push(`- **N:1** \`${c.logicalName}\` → \`${target}\`${isPolymorphic(c) ? " _(polimórfico)_" : ""}${set.has(target) ? "" : " _(fora do diagrama)_"}`);
+        L.push(`- **N:1** \`${c.logicalName}\` → \`${target}\`${isPolymorphic(c) ? " _(polymorphic)_" : ""}${set.has(target) ? "" : " _(not in the diagram)_"}`);
       }
     }
     for (const r of incoming) {

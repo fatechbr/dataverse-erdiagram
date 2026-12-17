@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* ---- Tokens de tema (escuro por padrão; html.light troca os valores) ---- */
+/* ---- Theme tokens (dark by default; html.light swaps the values) ---- */
 :root {
   color-scheme: dark;
   --c-canvas: #070b14;
@@ -36,7 +36,7 @@ html.light {
   --c-edge-label: #334155;
   --c-handle-border: #ffffff;
 
-  /* Escala slate invertida: o que era escuro vira claro e vice-versa */
+  /* Inverted slate scale: what was dark becomes light and vice versa */
   --color-slate-50: #020617;
   --color-slate-100: #0f172a;
   --color-slate-200: #1e293b;
@@ -49,7 +49,7 @@ html.light {
   --color-slate-900: #f1f5f9;
   --color-slate-950: #f8fafc;
 
-  /* Tons claros usados como texto no escuro ficam mais escuros no claro */
+  /* Light tones used as text on dark become darker on light */
   --color-indigo-200: #3730a3;
   --color-indigo-300: #4338ca;
   --color-indigo-400: #4f46e5;

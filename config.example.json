@@ -4,7 +4,7 @@
       "name": "dev",
       "isProduction": false,
       "isManaged": false,
-      "url": "https://SUAORG.crm2.dynamics.com",
+      "url": "https://YOURORG.crm2.dynamics.com",
       "ClientId": "00000000-0000-0000-0000-000000000000",
       "ClientSecret": "***",
       "TenantId": "00000000-0000-0000-0000-000000000000"

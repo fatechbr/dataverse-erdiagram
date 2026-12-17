@@ -16,7 +16,7 @@ interface CacheItem<T> {
   value: T;
 }
 
-/** Limita requisições simultâneas ao Dataverse. */
+/** Limits concurrent requests to Dataverse. */
 class Limiter {
   private active = 0;
   private queue: (() => void)[] = [];
@@ -51,7 +51,7 @@ export class DataverseClient {
 
   constructor(public env: EnvConfig) {}
 
-  /** Testa credenciais e acesso à Web API (WhoAmI). */
+  /** Tests credentials and Web API access (WhoAmI). */
   async test(): Promise<{ organizationId: string }> {
     const r = await this.get<{ OrganizationId: string }>("/WhoAmI");
     return { organizationId: r.OrganizationId };
@@ -70,7 +70,7 @@ export class DataverseClient {
       }),
     });
     const json: any = await res.json();
-    if (!res.ok) throw new Error(`Falha de autenticação (${this.env.name}): ${json.error_description ?? res.statusText}`);
+    if (!res.ok) throw new Error(`Authentication failed (${this.env.name}): ${json.error_description ?? res.statusText}`);
     this.token = { value: json.access_token, exp: Date.now() + json.expires_in * 1000 };
     return this.token.value;
   }
@@ -94,11 +94,11 @@ export class DataverseClient {
         }
         if (!res.ok) {
           const body = await res.text();
-          throw new Error(`Dataverse ${res.status} em ${pathAndQuery.slice(0, 120)}: ${body.slice(0, 300)}`);
+          throw new Error(`Dataverse ${res.status} at ${pathAndQuery.slice(0, 120)}: ${body.slice(0, 300)}`);
         }
         return (await res.json()) as T;
       }
-      throw new Error(`Dataverse indisponível: ${pathAndQuery.slice(0, 120)}`);
+      throw new Error(`Dataverse unavailable: ${pathAndQuery.slice(0, 120)}`);
     });
   }
 
@@ -145,9 +145,9 @@ export class DataverseClient {
     }));
   }
 
-  /** Tabelas (logical names) contidas em uma solution (componenttype 1 = Entity). */
+  /** Tables (logical names) contained in a solution (componenttype 1 = Entity). */
   async solutionEntities(solutionId: string): Promise<string[]> {
-    if (!/^[0-9a-fA-F-]{36}$/.test(solutionId)) throw new Error("solutionId inválido");
+    if (!/^[0-9a-fA-F-]{36}$/.test(solutionId)) throw new Error("Invalid solutionId");
     const comps = await this.getAll(
       `/solutioncomponents?$select=objectid&$filter=_solutionid_value eq ${solutionId} and componenttype eq 1`,
     );
@@ -157,7 +157,7 @@ export class DataverseClient {
   }
 
   async getEntity(logicalName: string, force = false): Promise<EntityMeta> {
-    if (!/^[a-z0-9_]+$/i.test(logicalName)) throw new Error("Nome de tabela inválido");
+    if (!/^[a-z0-9_]+$/i.test(logicalName)) throw new Error("Invalid table name");
     const key = logicalName.toLowerCase();
     const cached = this.entities.get(key);
     if (!force && cached && Date.now() - cached.at < TTL_MS) return cached.value;

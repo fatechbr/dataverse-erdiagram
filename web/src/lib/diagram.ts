@@ -25,7 +25,7 @@ const AUDIT = new Set([
   "utcconversiontimezonecode",
 ]);
 
-/** Tabelas "base" que, ao expandir lookups em profundidade, explodiriam o diagrama. */
+/** "Base" tables that would blow up the diagram when expanding lookups in depth. */
 export const BASE_TABLES = new Set([
   "systemuser",
   "team",
@@ -95,7 +95,7 @@ export function buildEdges(tables: string[], meta: Record<string, EntityMeta>, s
           kind: "N:1",
           polymorphic: poly,
           required: c.required === "SystemRequired" || c.required === "ApplicationRequired",
-          label: poly ? `${c.logicalName} · polimórfico` : c.logicalName,
+          label: poly ? `${c.logicalName} · polymorphic` : c.logicalName,
         });
       }
     }
@@ -122,7 +122,7 @@ export function optionSetLabel(c: ColumnMeta): string {
   return c.optionSet.isGlobal ? `global · ${c.optionSet.name}` : "local";
 }
 
-// ---------- Diff entre snapshot salvo e metadados atuais ----------
+// ---------- Diff between the saved snapshot and the current metadata ----------
 
 export interface EntityDiff {
   table: string;
@@ -146,8 +146,8 @@ export function diffEntity(oldM: EntityMeta | undefined, newM: EntityMeta): Enti
     if ((oc.targets ?? []).join() !== (nc.targets ?? []).join()) parts.push(`alvos [${(oc.targets ?? []).join(", ")}] → [${(nc.targets ?? []).join(", ")}]`);
     const oo = (oc.optionSet?.options ?? []).map((x) => `${x.value}=${x.label}`).join("|");
     const no = (nc.optionSet?.options ?? []).map((x) => `${x.value}=${x.label}`).join("|");
-    if (oo !== no) parts.push("opções do choice alteradas");
-    if (oc.displayName !== nc.displayName) parts.push(`nome "${oc.displayName}" → "${nc.displayName}"`);
+    if (oo !== no) parts.push("choice options changed");
+    if (oc.displayName !== nc.displayName) parts.push(`name "${oc.displayName}" → "${nc.displayName}"`);
     if (parts.length) changed.push(`${k}: ${parts.join("; ")}`);
   }
   if (!added.length && !removed.length && !changed.length) return null;

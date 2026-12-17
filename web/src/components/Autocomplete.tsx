@@ -6,7 +6,7 @@ export interface AutoItem {
   primary: string;
   secondary?: string;
   badge?: string;
-  /** texto usado na busca */
+  /** text used for searching */
   search: string;
 }
 
@@ -85,7 +85,7 @@ export function Autocomplete({
       </div>
       {open && !disabled && (
         <div className="absolute z-50 mt-1 max-h-80 w-full overflow-auto rounded-lg border border-slate-700 bg-slate-900 shadow-2xl shadow-black/60">
-          {results.length === 0 && <div className="px-3 py-3 text-slate-500">Nada encontrado</div>}
+          {results.length === 0 && <div className="px-3 py-3 text-slate-500">Nothing found</div>}
           {results.map((it, i) => (
             <button
               key={it.key}

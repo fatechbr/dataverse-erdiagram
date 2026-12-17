@@ -11,7 +11,7 @@ const clients = new Map<string, DataverseClient>();
 function rebuildClients() {
   for (const e of envs) {
     const old = clients.get(e.name);
-    // mantém o cache se as credenciais não mudaram
+    // keep the cache if the credentials did not change
     if (!old || JSON.stringify(old.env) !== JSON.stringify(e)) clients.set(e.name, new DataverseClient(e));
   }
   for (const k of [...clients.keys()]) if (!envs.some((e) => e.name === k)) clients.delete(k);
@@ -25,13 +25,13 @@ await app.register(cors, { origin: [/^http:\/\/(localhost|127\.0\.0\.1):\d+$/] }
 
 function client(name: string): DataverseClient {
   const c = clients.get(name);
-  if (!c) throw Object.assign(new Error(`Ambiente desconhecido: ${name}`), { statusCode: 404 });
+  if (!c) throw Object.assign(new Error(`Unknown environment: ${name}`), { statusCode: 404 });
   return c;
 }
 
 function safeName(name: string): string {
   const s = name.replace(/[^a-zA-Z0-9_\-. ]/g, "_").trim();
-  if (!s || s.startsWith(".")) throw Object.assign(new Error("Nome inválido"), { statusCode: 400 });
+  if (!s || s.startsWith(".")) throw Object.assign(new Error("Invalid name"), { statusCode: 400 });
   return s;
 }
 
@@ -40,7 +40,7 @@ app.setErrorHandler((err: any, _req, reply) => {
   reply.status(err.statusCode ?? 500).send({ error: err.message });
 });
 
-// ---- Ambientes (CRUD). O ClientSecret nunca volta ao browser: só "hasSecret". ----
+// ---- Environments (CRUD). The ClientSecret never goes back to the browser: only "hasSecret". ----
 const GUID = /^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$/;
 const bad = (msg: string) => Object.assign(new Error(msg), { statusCode: 400 });
 
@@ -64,24 +64,24 @@ const publicEnv = (e: EnvConfig) => ({
   hasSecret: !!e.clientSecret,
 });
 
-/** Valida o corpo e monta o EnvConfig. Secret em branco mantém o atual (edição). */
+/** Validates the body and builds the EnvConfig. A blank secret keeps the current one (edit). */
 function buildEnv(body: EnvBody, existing?: EnvConfig): EnvConfig {
   const name = String(body.name ?? "").trim();
-  if (!/^[\w\-. ]{1,40}$/.test(name)) throw bad("Nome inválido: use até 40 letras, números, espaço, hífen ou ponto.");
+  if (!/^[\w\-. ]{1,40}$/.test(name)) throw bad("Invalid name: use up to 40 letters, digits, spaces, hyphens or dots.");
   let url: string;
   try {
     const u = new URL(String(body.url ?? "").trim());
     if (u.protocol !== "https:") throw new Error();
     url = u.origin;
   } catch {
-    throw bad("URL inválida: use https://suaorg.crm.dynamics.com");
+    throw bad("Invalid URL: use https://yourorg.crm.dynamics.com");
   }
   const tenantId = String(body.tenantId ?? "").trim();
   const clientId = String(body.clientId ?? "").trim();
-  if (!GUID.test(tenantId)) throw bad("Tenant ID deve ser um GUID.");
-  if (!GUID.test(clientId)) throw bad("Client ID deve ser um GUID.");
+  if (!GUID.test(tenantId)) throw bad("Tenant ID must be a GUID.");
+  if (!GUID.test(clientId)) throw bad("Client ID must be a GUID.");
   const clientSecret = String(body.clientSecret ?? "").trim() || existing?.clientSecret || "";
-  if (!clientSecret) throw bad("Client Secret é obrigatório.");
+  if (!clientSecret) throw bad("Client Secret is required.");
   return { name, url, tenantId, clientId, clientSecret, isProduction: !!body.isProduction, isManaged: !!body.isManaged };
 }
 
@@ -89,7 +89,7 @@ app.get("/api/environments", async () => envs.map(publicEnv));
 
 app.post<{ Body: EnvBody }>("/api/environments", async (req) => {
   const e = buildEnv(req.body ?? {});
-  if (envs.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) throw bad(`Já existe um ambiente chamado "${e.name}".`);
+  if (envs.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) throw bad(`An environment named "${e.name}" already exists.`);
   envs = [...envs, e];
   saveEnvironments(envs);
   rebuildClients();
@@ -98,9 +98,9 @@ app.post<{ Body: EnvBody }>("/api/environments", async (req) => {
 
 app.put<{ Params: { name: string }; Body: EnvBody }>("/api/environments/:name", async (req) => {
   const idx = envs.findIndex((x) => x.name === req.params.name);
-  if (idx < 0) throw Object.assign(new Error("Ambiente não encontrado"), { statusCode: 404 });
+  if (idx < 0) throw Object.assign(new Error("Environment not found"), { statusCode: 404 });
   const e = buildEnv(req.body ?? {}, envs[idx]);
-  if (envs.some((x, i) => i !== idx && x.name.toLowerCase() === e.name.toLowerCase())) throw bad(`Já existe um ambiente chamado "${e.name}".`);
+  if (envs.some((x, i) => i !== idx && x.name.toLowerCase() === e.name.toLowerCase())) throw bad(`An environment named "${e.name}" already exists.`);
   envs = envs.map((x, i) => (i === idx ? e : x));
   saveEnvironments(envs);
   rebuildClients();
@@ -108,17 +108,17 @@ app.put<{ Params: { name: string }; Body: EnvBody }>("/api/environments/:name", 
 });
 
 app.delete<{ Params: { name: string } }>("/api/environments/:name", async (req) => {
-  if (!envs.some((x) => x.name === req.params.name)) throw Object.assign(new Error("Ambiente não encontrado"), { statusCode: 404 });
+  if (!envs.some((x) => x.name === req.params.name)) throw Object.assign(new Error("Environment not found"), { statusCode: 404 });
   envs = envs.filter((x) => x.name !== req.params.name);
   saveEnvironments(envs);
   rebuildClients();
   return { ok: true };
 });
 
-/** Testa credenciais sem salvar. `existingName` permite reaproveitar o secret já salvo. */
+/** Tests credentials without saving. `existingName` reuses the secret that is already saved. */
 app.post<{ Body: EnvBody & { existingName?: string } }>("/api/environments/test", async (req) => {
   const existing = envs.find((x) => x.name === req.body?.existingName);
-  const e = buildEnv({ ...req.body, name: req.body?.name || "teste" }, existing);
+  const e = buildEnv({ ...req.body, name: req.body?.name || "test" }, existing);
   try {
     const r = await new DataverseClient(e).test();
     return { ok: true, organizationId: r.organizationId };
@@ -140,7 +140,7 @@ app.get<{ Params: { env: string; name: string }; Querystring: { refresh?: string
   async (req) => client(req.params.env).getEntity(req.params.name, req.query.refresh === "1"),
 );
 
-// Vários de uma vez (para solutions grandes)
+// Many at once (for large solutions)
 app.post<{ Params: { env: string }; Body: { names: string[]; refresh?: boolean } }>(
   "/api/:env/entities/batch",
   async (req) => {
@@ -153,7 +153,7 @@ app.post<{ Params: { env: string }; Body: { names: string[]; refresh?: boolean }
   },
 );
 
-// ---- Diagramas salvos no disco (pasta /diagrams) ----
+// ---- Diagrams saved on disk (/diagrams folder) ----
 app.get("/api/diagrams", async () => {
   const files = (await readdir(DIAGRAMS_DIR)).filter((f) => f.endsWith(".json"));
   const out = [];
@@ -162,7 +162,7 @@ app.get("/api/diagrams", async () => {
       const d = JSON.parse(await readFile(path.join(DIAGRAMS_DIR, f), "utf8")) as DiagramFile;
       out.push({ file: f.replace(/\.json$/, ""), name: d.name, environment: d.environment, solution: d.solution, tables: d.tables.length, updatedAt: d.updatedAt });
     } catch {
-      /* ignora arquivos inválidos */
+      /* ignore invalid files */
     }
   }
   return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -173,7 +173,7 @@ app.get<{ Params: { file: string } }>("/api/diagrams/:file", async (req) =>
 );
 
 app.put<{ Params: { file: string }; Body: DiagramFile }>("/api/diagrams/:file", { bodyLimit: 50 * 1024 * 1024 }, async (req) => {
-  if (req.body?.format !== "dataverse-erdiagram") throw Object.assign(new Error("Arquivo de diagrama inválido"), { statusCode: 400 });
+  if (req.body?.format !== "dataverse-erdiagram") throw Object.assign(new Error("Invalid diagram file"), { statusCode: 400 });
   await writeFile(path.join(DIAGRAMS_DIR, safeName(req.params.file) + ".json"), JSON.stringify(req.body, null, 2), "utf8");
   return { ok: true };
 });

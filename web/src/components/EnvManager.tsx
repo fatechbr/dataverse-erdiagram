@@ -34,7 +34,7 @@ export function EnvManager({
   confirmAsk,
 }: {
   envs: EnvironmentInfo[];
-  /** Recarrega a lista no app. `select` = ambiente a selecionar depois. */
+  /** Reloads the list in the app. `select` = environment to select afterwards. */
   onChanged: (select?: string) => Promise<void> | void;
   onClose: () => void;
   confirmAsk: (o: { title: string; message: string; confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
@@ -79,7 +79,7 @@ export function EnvManager({
     setErr(null);
     try {
       const r = await api.testEnvironment({ ...form, existingName: editing && editing !== "new" ? editing.name : undefined });
-      setTest(r.ok ? { ok: true, text: "Conexão OK: autenticou e leu a Web API." } : { ok: false, text: r.error ?? "Falhou" });
+      setTest(r.ok ? { ok: true, text: "Connection OK: authenticated and read the Web API." } : { ok: false, text: r.error ?? "Failed" });
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -89,9 +89,9 @@ export function EnvManager({
 
   const remove = async (e: EnvironmentInfo) => {
     const ok = await confirmAsk({
-      title: "Excluir ambiente",
-      message: `Excluir "${e.name}"? As credenciais serão removidas do config.json. Diagramas salvos continuam abrindo, mas sem re-sincronizar.`,
-      confirmLabel: "Excluir",
+      title: "Delete environment",
+      message: `Delete "${e.name}"? Its credentials will be removed from config.json. Saved diagrams still open, but can no longer be re-synced.`,
+      confirmLabel: "Delete",
       danger: true,
     });
     if (!ok) return;
@@ -103,17 +103,17 @@ export function EnvManager({
     }
   };
 
-  // ---------- formulário ----------
+  // ---------- form ----------
   if (editing) {
     const isNew = editing === "new";
     return (
-      <Modal title={isNew ? "Novo ambiente" : `Editar ambiente: ${editing.name}`} onClose={onClose}>
+      <Modal title={isNew ? "New environment" : `Edit environment: ${editing.name}`} onClose={onClose}>
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Nome" hint="Como aparece nos botões (ex.: dev, cliente-a-prd)">
+            <Field label="Name" hint="Shown on the buttons (e.g. dev, client-a-prd)">
               <input className={inputCls} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="dev" autoFocus />
             </Field>
-            <Field label="URL do ambiente">
+            <Field label="Environment URL">
               <input className={`${inputCls} mono`} value={form.url} onChange={(e) => set("url", e.target.value)} placeholder="https://org.crm2.dynamics.com" />
             </Field>
           </div>
@@ -125,7 +125,7 @@ export function EnvManager({
           </Field>
           <Field
             label="Client Secret"
-            hint={isNew ? "Fica salvo só no servidor (config.json) e nunca volta para o navegador." : "Deixe em branco para manter o secret atual."}
+            hint={isNew ? "Stored only on the server (config.json) and never sent back to the browser." : "Leave blank to keep the current secret."}
           >
             <input
               type="password"
@@ -133,12 +133,12 @@ export function EnvManager({
               className={`${inputCls} mono`}
               value={form.clientSecret}
               onChange={(e) => set("clientSecret", e.target.value)}
-              placeholder={isNew ? "" : "•••••••• (mantido)"}
+              placeholder={isNew ? "" : "•••••••• (kept)"}
             />
           </Field>
           <div className="flex gap-6">
-            <Check checked={form.isProduction} onChange={(v) => set("isProduction", v)} label="Produção (destacar em vermelho)" />
-            <Check checked={form.isManaged} onChange={(v) => set("isManaged", v)} label="Ambiente gerenciado" />
+            <Check checked={form.isProduction} onChange={(v) => set("isProduction", v)} label="Production (highlighted in red)" />
+            <Check checked={form.isManaged} onChange={(v) => set("isManaged", v)} label="Managed environment" />
           </div>
 
           {test && (
@@ -151,14 +151,14 @@ export function EnvManager({
 
           <div className="flex items-center justify-between pt-1">
             <Btn onClick={runTest} disabled={busy}>
-              {busy ? <Loader2 size={14} className="animate-spin" /> : null} Testar conexão
+              {busy ? <Loader2 size={14} className="animate-spin" /> : null} Test connection
             </Btn>
             <div className="flex gap-2">
               <Btn onClick={() => setEditing(null)} disabled={busy}>
-                Voltar
+                Back
               </Btn>
               <Btn primary onClick={save} disabled={busy}>
-                Salvar
+                Save
               </Btn>
             </div>
           </div>
@@ -167,9 +167,9 @@ export function EnvManager({
     );
   }
 
-  // ---------- lista ----------
+  // ---------- list ----------
   return (
-    <Modal title="Ambientes" onClose={onClose}>
+    <Modal title="Environments" onClose={onClose}>
       <div className="space-y-2">
         {envs.map((e) => (
           <div key={e.name} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
@@ -181,19 +181,19 @@ export function EnvManager({
               </div>
               <div className="mono truncate text-[11px] text-slate-500">{e.url}</div>
             </div>
-            <button title="Editar" onClick={() => startEdit(e)} className="text-slate-400 hover:text-strong">
+            <button title="Edit" onClick={() => startEdit(e)} className="text-slate-400 hover:text-strong">
               <Pencil size={15} />
             </button>
-            <button title="Excluir" onClick={() => remove(e)} className="text-slate-600 hover:text-rose-400">
+            <button title="Delete" onClick={() => remove(e)} className="text-slate-600 hover:text-rose-400">
               <Trash2 size={15} />
             </button>
           </div>
         ))}
-        {!envs.length && <div className="rounded-lg border border-dashed border-slate-700 px-4 py-6 text-center text-slate-400">Nenhum ambiente configurado. Crie o primeiro para começar.</div>}
+        {!envs.length && <div className="rounded-lg border border-dashed border-slate-700 px-4 py-6 text-center text-slate-400">No environments configured. Create the first one to get started.</div>}
         {err && <div className="rounded-lg border border-amber-800 bg-amber-950/40 px-3 py-2 text-amber-200">{err}</div>}
         <div className="pt-2">
           <Btn primary onClick={() => startEdit("new")}>
-            <Plus size={14} /> Novo ambiente
+            <Plus size={14} /> New environment
           </Btn>
         </div>
       </div>

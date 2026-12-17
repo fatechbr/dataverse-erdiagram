@@ -49,7 +49,7 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
   }, [id, cols.length, collapsed, toggled, settings.showOptions, compact, update]);
 
   if (compact) {
-    // Só o quadrado. Handles invisíveis mantêm as setas dos lookups saindo da tabela.
+    // Box only. Invisible handles keep the lookup arrows leaving the table.
     const lookups = visibleColumns(meta, settings).filter((c) => c.targets?.length);
     return (
       <div
@@ -72,10 +72,10 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
             <div className="truncate text-[14px] font-semibold text-strong">{meta.displayName}</div>
             <div className="mono truncate text-[10.5px] text-slate-400">{meta.logicalName}</div>
           </div>
-          <button title="Mostrar colunas" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
+          <button title="Show columns" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
             <Maximize2 size={14} />
           </button>
-          <button title="Remover do diagrama" className="nodrag text-slate-500 hover:text-rose-400" onClick={() => actions.remove(id)}>
+          <button title="Remove from diagram" className="nodrag text-slate-500 hover:text-rose-400" onClick={() => actions.remove(id)}>
             <X size={14} />
           </button>
         </div>
@@ -104,19 +104,19 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${meta.isCustom ? "bg-indigo-500/20 text-indigo-300" : "bg-slate-600/30 text-slate-300"}`}>
           {meta.isCustom ? "custom" : "system"}
         </span>
-        <button title="Abstrair: mostrar só o quadrado, sem colunas" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
+        <button title="Abstract: show only the box, without columns" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
           <Minimize2 size={14} />
         </button>
-        <button title="Expandir lookups (adicionar tabelas referenciadas)" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.expand(id)}>
+        <button title="Expand lookups (add referenced tables)" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.expand(id)}>
           <Workflow size={14} />
         </button>
-        <button title="Remover do diagrama" className="nodrag text-slate-500 hover:text-rose-400" onClick={() => actions.remove(id)}>
+        <button title="Remove from diagram" className="nodrag text-slate-500 hover:text-rose-400" onClick={() => actions.remove(id)}>
           <X size={14} />
         </button>
       </div>
 
       <div className="nowheel nodrag max-h-[460px] overflow-y-auto">
-        {cols.length === 0 && <div className="px-3 py-3 text-slate-500">Nenhuma coluna com este filtro</div>}
+        {cols.length === 0 && <div className="px-3 py-3 text-slate-500">No columns match this filter</div>}
         {cols.map((c) => {
           const match = q && (c.logicalName.includes(q) || c.displayName.toLowerCase().includes(q));
           const poly = isPolymorphic(c);
@@ -141,12 +141,12 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
 
               {c.targets && c.targets.length > 0 && (
                 <div className="ml-5 mt-0.5 flex flex-wrap items-center gap-1">
-                  {poly && <span className="rounded bg-amber-500/20 px-1 text-[9px] font-bold uppercase text-amber-300">polimórfico</span>}
+                  {poly && <span className="rounded bg-amber-500/20 px-1 text-[9px] font-bold uppercase text-amber-300">polymorphic</span>}
                   {c.targets.map((t) => (
                     <button
                       key={t}
                       onClick={() => !inDiagram.has(t) && actions.add([t])}
-                      title={inDiagram.has(t) ? "Já no diagrama" : "Adicionar ao diagrama"}
+                      title={inDiagram.has(t) ? "Already in the diagram" : "Add to diagram"}
                       className={`mono flex items-center gap-0.5 rounded px-1 text-[10px] ${inDiagram.has(t) ? "bg-violet-500/15 text-violet-300" : "bg-slate-700/50 text-slate-300 hover:bg-indigo-600/40"}`}
                     >
                       → {t}
@@ -171,7 +171,7 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
                     {c.optionSet.isGlobal ? <Globe size={10} /> : null}
                     <span className="font-semibold uppercase">{c.optionSet.isGlobal ? "global" : "local"}</span>
                     <span className="mono text-slate-400">{c.optionSet.isGlobal ? c.optionSet.name : ""}</span>
-                    <span className="text-slate-500">· {c.optionSet.options.length} opções</span>
+                    <span className="text-slate-500">· {c.optionSet.options.length} options</span>
                   </button>
                   {optionsOpen(c) && (
                     <ul className="mt-0.5 space-y-px border-l border-amber-500/30 pl-2">
@@ -189,7 +189,7 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         })}
       </div>
       <div className="flex justify-between bg-slate-900/70 px-3 py-1 text-[10px] text-slate-500">
-        <span>{cols.length} de {meta.columns.length} colunas</span>
+        <span>{cols.length} of {meta.columns.length} columns</span>
         <span>PK {meta.primaryIdAttribute}</span>
       </div>
     </div>

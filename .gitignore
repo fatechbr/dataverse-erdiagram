@@ -1,7 +1,7 @@
 node_modules
 dist
 .env
-# Contém ClientSecret. NUNCA commitar.
+# Contains ClientSecret. NEVER commit this.
 config.json
 .vite
 *.log

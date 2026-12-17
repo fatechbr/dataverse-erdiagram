@@ -5,7 +5,7 @@ export interface EnvironmentInfo {
   isManaged: boolean;
   clientId?: string;
   tenantId?: string;
-  /** O secret nunca é enviado ao browser; só indica se existe */
+  /** The secret is never sent to the browser; this only tells whether one exists */
   hasSecret?: boolean;
 }
 
@@ -14,7 +14,7 @@ export interface EnvironmentInput {
   url: string;
   tenantId: string;
   clientId: string;
-  /** Em branco ao editar = manter o atual */
+  /** Blank when editing = keep the current one */
   clientSecret: string;
   isProduction: boolean;
   isManaged: boolean;
@@ -42,7 +42,7 @@ export interface OptionItem {
 }
 
 export interface OptionSetInfo {
-  /** Nome do global option set, ou "<tabela>_<coluna>" para local */
+  /** Name of the global option set, or "<table>_<column>" for a local one */
   name: string;
   isGlobal: boolean;
   options: OptionItem[];
@@ -52,7 +52,7 @@ export interface ColumnMeta {
   logicalName: string;
   schemaName: string;
   displayName: string;
-  /** Ex.: StringType, DateTimeType, LookupType, PicklistType ... (sem o sufixo "Type") */
+  /** E.g. StringType, DateTimeType, LookupType, PicklistType ... (without the "Type" suffix) */
   type: string;
   isCustom: boolean;
   isPrimaryId: boolean;
@@ -60,7 +60,7 @@ export interface ColumnMeta {
   required: "None" | "SystemRequired" | "ApplicationRequired" | "Recommended";
   maxLength?: number;
   format?: string;
-  /** Lookup/Customer/Owner: tabelas alvo. Mais de uma => polimórfico */
+  /** Lookup/Customer/Owner: target tables. More than one => polymorphic */
   targets?: string[];
   optionSet?: OptionSetInfo;
 }
@@ -68,11 +68,11 @@ export interface ColumnMeta {
 export interface RelationshipMeta {
   schemaName: string;
   kind: "1:N" | "N:1" | "N:N";
-  /** Para 1:N / N:1: tabela "um" (referenced) e tabela "muitos" (referencing) */
+  /** For 1:N / N:1: the "one" table (referenced) and the "many" table (referencing) */
   referencedEntity?: string;
   referencingEntity?: string;
   referencingAttribute?: string;
-  /** Para N:N */
+  /** For N:N */
   entity1?: string;
   entity2?: string;
   intersectEntity?: string;
@@ -87,7 +87,7 @@ export interface EntityMeta {
   primaryIdAttribute: string;
   primaryNameAttribute?: string;
   columns: ColumnMeta[];
-  /** Todos os relacionamentos em que a tabela participa */
+  /** All relationships the table takes part in */
   relationships: RelationshipMeta[];
   fetchedAt: string;
 }
@@ -96,10 +96,10 @@ export type ColumnFilter = "all" | "custom" | "system";
 
 export interface DiagramSettings {
   columnFilter: ColumnFilter;
-  /** Esconde createdon, modifiedon, createdby, modifiedby, ownerid etc. */
+  /** Hides createdon, modifiedon, createdby, modifiedby, ownerid, etc. */
   hideAudit: boolean;
   showOptions: boolean;
-  /** Mostrar somente lookups/choices/chaves dentro do cartão (compacto) */
+  /** Show only lookups/choices/keys inside the card (compact) */
   onlyKeyColumns: boolean;
 }
 
@@ -112,11 +112,11 @@ export interface DiagramFile {
   createdAt: string;
   updatedAt: string;
   settings: DiagramSettings;
-  /** Tabelas incluídas no diagrama (logical names) */
+  /** Tables included in the diagram (logical names) */
   tables: string[];
-  /** Tabelas abstraídas: aparecem só como um quadrado (sem colunas) */
+  /** Abstracted tables: shown only as a box (no columns) */
   compact?: string[];
   positions: Record<string, { x: number; y: number }>;
-  /** Metadados no momento do salvamento (permite abrir offline e comparar) */
+  /** Metadata at save time (allows opening offline and diffing) */
   snapshot: Record<string, EntityMeta>;
 }

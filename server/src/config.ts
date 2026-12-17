@@ -17,14 +17,14 @@ export interface EnvConfig {
 
 const configFile = () => process.env.CONFIG_PATH ?? path.join(ROOT, "config.json");
 
-/** Normaliza chaves: tira espaços/":" e ignora maiúsculas ("name:" -> "name", "isProduction " -> "isproduction"). */
+/** Normalizes keys: strips spaces and ":" and ignores case ("name:" -> "name", "isProduction " -> "isproduction"). */
 function norm(obj: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) out[k.replace(/[\s:]+/g, "").toLowerCase()] = v;
   return out;
 }
 
-/** Sem config.json a lista começa vazia: os ambientes são criados pela tela. */
+/** Without a config.json the list starts empty: environments are created from the UI. */
 export function loadEnvironments(): EnvConfig[] {
   const file = configFile();
   if (!existsSync(file)) return [];
@@ -44,7 +44,7 @@ export function loadEnvironments(): EnvConfig[] {
   });
 }
 
-/** Grava config.json (formato normalizado). Na primeira gravação guarda uma cópia do original em config.json.bak. */
+/** Writes config.json (normalized format). On the first write it keeps a copy of the original in config.json.bak. */
 export function saveEnvironments(list: EnvConfig[]): void {
   const file = configFile();
   if (existsSync(file) && !existsSync(file + ".bak")) copyFileSync(file, file + ".bak");
