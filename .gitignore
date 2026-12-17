@@ -1,0 +1,7 @@
+node_modules
+dist
+.env
+# Contém ClientSecret. NUNCA commitar.
+config.json
+.vite
+*.log
