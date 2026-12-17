@@ -3,6 +3,21 @@ export interface EnvironmentInfo {
   url: string;
   isProduction: boolean;
   isManaged: boolean;
+  clientId?: string;
+  tenantId?: string;
+  /** O secret nunca é enviado ao browser; só indica se existe */
+  hasSecret?: boolean;
+}
+
+export interface EnvironmentInput {
+  name: string;
+  url: string;
+  tenantId: string;
+  clientId: string;
+  /** Em branco ao editar = manter o atual */
+  clientSecret: string;
+  isProduction: boolean;
+  isManaged: boolean;
 }
 
 export interface EntitySummary {

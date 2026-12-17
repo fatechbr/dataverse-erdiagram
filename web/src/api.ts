@@ -1,4 +1,4 @@
-import type { DiagramFile, EntityMeta, EntitySummary, EnvironmentInfo, SolutionSummary } from "../../shared/types";
+import type { DiagramFile, EntityMeta, EntitySummary, EnvironmentInfo, EnvironmentInput, SolutionSummary } from "../../shared/types";
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -28,6 +28,12 @@ export interface SavedDiagramInfo {
 
 export const api = {
   environments: () => req<EnvironmentInfo[]>("/api/environments"),
+  createEnvironment: (b: EnvironmentInput) => req<EnvironmentInfo>("/api/environments", { method: "POST", body: JSON.stringify(b) }),
+  updateEnvironment: (oldName: string, b: EnvironmentInput) =>
+    req<EnvironmentInfo>(`/api/environments/${encodeURIComponent(oldName)}`, { method: "PUT", body: JSON.stringify(b) }),
+  deleteEnvironment: (name: string) => req<{ ok: boolean }>(`/api/environments/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  testEnvironment: (b: EnvironmentInput & { existingName?: string }) =>
+    req<{ ok: boolean; organizationId?: string; error?: string }>("/api/environments/test", { method: "POST", body: JSON.stringify(b) }),
   entities: (env: string) => req<EntitySummary[]>(`/api/${env}/entities`),
   solutions: (env: string) => req<SolutionSummary[]>(`/api/${env}/solutions`),
   solutionEntities: (env: string, id: string) => req<string[]>(`/api/${env}/solutions/${id}/entities`),

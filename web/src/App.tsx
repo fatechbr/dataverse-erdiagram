@@ -18,6 +18,9 @@ import {
   AlertTriangle,
   ChevronDown,
   FilePlus,
+  Moon,
+  Sun,
+  Settings,
   Library,
   SaveAll,
   XCircle,
@@ -42,6 +45,8 @@ import type {
 } from "../../shared/types";
 import { api, type SavedDiagramInfo } from "./api";
 import { Autocomplete } from "./components/Autocomplete";
+import { EnvManager } from "./components/EnvManager";
+import { Btn, Check, Modal } from "./components/ui";
 import { ActionsCtx, TableNode, type TableFlowNode } from "./components/TableNode";
 import { BASE_TABLES, buildEdges, DEFAULT_SETTINGS, diffEntity, isPolymorphic, visibleColumns, type EntityDiff } from "./lib/diagram";
 import { download, toMarkdown, toMermaid } from "./lib/export";
@@ -49,40 +54,6 @@ import { layoutGraph } from "./lib/layout";
 
 const nodeTypes = { table: TableNode };
 const slug = (s: string) => s.trim().replace(/[^a-zA-Z0-9_\-. ]+/g, "_").replace(/\s+/g, "-") || "diagrama";
-
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-6" onMouseDown={onClose}>
-      <div
-        className={`flex max-h-[85vh] w-full flex-col rounded-2xl border border-slate-700 bg-[#0b1220] shadow-2xl ${wide ? "max-w-4xl" : "max-w-xl"}`}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
-          <h3 className="text-sm font-semibold text-white">{title}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
-            <X size={16} />
-          </button>
-        </div>
-        <div className="overflow-auto p-5">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function Btn({ children, onClick, disabled, title, primary }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; title?: string; primary?: boolean }) {
-  return (
-    <button
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-medium transition disabled:opacity-40 ${
-        primary ? "bg-indigo-600 text-white hover:bg-indigo-500" : "border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 function IconBtn({ children, onClick, disabled, title }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; title: string }) {
   return (
@@ -221,15 +192,6 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
   );
 }
 
-function Check({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <label className="flex cursor-pointer items-center gap-2 text-slate-300">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-indigo-500" />
-      {label}
-    </label>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2 border-b border-slate-800 px-4 py-3">
@@ -307,15 +269,35 @@ function Inner() {
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
   // ---- ambientes ----
+  const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("theme") === "light" ? "light" : "dark"));
   useEffect(() => {
-    api.environments().then((e) => {
-      setEnvs(e);
-      if (e.length) setEnv(e[0].name);
-    }, fail);
+    const root = document.documentElement;
+    root.classList.toggle("light", theme === "light");
+    root.classList.toggle("dark", theme === "dark");
+    localStorage.setItem("theme", theme);
+  }, [theme]);
+  const [envEpoch, setEnvEpoch] = useState(0);
+  const [envDialog, setEnvDialog] = useState(false);
+
+  /** Recarrega a lista de ambientes. `select` força a seleção (ex.: acabou de criar/renomear). */
+  const reloadEnvs = async (select?: string) => {
+    const list = await api.environments();
+    setEnvs(list);
+    setEnv((cur) => (select && list.some((x) => x.name === select) ? select : list.some((x) => x.name === cur) ? cur : (list[0]?.name ?? "")));
+    setEnvEpoch((n) => n + 1); // credenciais podem ter mudado: recarrega tabelas/solutions
+  };
+
+  useEffect(() => {
+    reloadEnvs().catch(fail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!env) return;
+    if (!env) {
+      setEntities([]);
+      setSolutions([]);
+      return;
+    }
     setEntities([]);
     setSolutions([]);
     setSolution(undefined);
@@ -327,7 +309,7 @@ function Inner() {
       })
       .catch(fail)
       .finally(() => setBusy(null));
-  }, [env]);
+  }, [env, envEpoch]);
 
   const envInfo = envs.find((e) => e.name === env);
   const entityMap = useMemo(() => new Map(entities.map((e) => [e.logicalName, e])), [entities]);
@@ -680,7 +662,7 @@ function Inner() {
     setBusy("Gerando imagem…");
     try {
       const url = await toPng(document.querySelector(".react-flow__viewport") as HTMLElement, {
-        backgroundColor: "#070b14",
+        backgroundColor: theme === "dark" ? "#070b14" : "#f1f5f9",
         width: w,
         height: h,
         style: { width: `${w}px`, height: `${h}px`, transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})` },
@@ -732,28 +714,36 @@ function Inner() {
     <ActionsCtx.Provider value={actions}>
       <div className="flex h-full">
         {/* Sidebar */}
-        <aside className="flex w-[340px] shrink-0 flex-col border-r border-slate-800 bg-[#0a101d]">
+        <aside className="flex w-[340px] shrink-0 flex-col border-r border-slate-800 bg-surface">
           <div className="border-b border-slate-800 px-4 py-3">
             <div className="flex items-center gap-2">
               <div className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
                 <LayoutGrid size={15} />
               </div>
               <div>
-                <div className="text-[13px] font-semibold text-white">Dataverse ER Diagram</div>
+                <div className="text-[13px] font-semibold text-strong">Dataverse ER Diagram</div>
                 <div className="text-[10.5px] text-slate-500">Modelagem visual de tabelas</div>
               </div>
+              <button
+                title={theme === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro"}
+                aria-label="Alternar tema"
+                onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+                className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
+              >
+                {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto">
             <Section title="Ambiente">
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {envs.map((e) => (
                   <button
                     key={e.name}
                     onClick={() => setEnv(e.name)}
-                    className={`flex-1 rounded-lg border px-2 py-1.5 text-[12px] uppercase ${
-                      env === e.name ? (e.isProduction ? "border-rose-500 bg-rose-600/20 text-rose-200" : "border-indigo-500 bg-indigo-600/25 text-white") : "border-slate-700 text-slate-400 hover:bg-slate-800"
+                    className={`min-w-[64px] flex-1 truncate rounded-lg border px-2 py-1.5 text-[12px] uppercase ${
+                      env === e.name ? (e.isProduction ? "border-rose-500 bg-rose-600/20 text-rose-200" : "border-indigo-500 bg-indigo-600/25 text-strong") : "border-slate-700 text-slate-400 hover:bg-slate-800"
                     }`}
                   >
                     {e.name}
@@ -761,6 +751,10 @@ function Inner() {
                 ))}
               </div>
               {envInfo?.isProduction && <div className="text-[11px] text-rose-300">Produção (somente leitura de metadados).</div>}
+              {!envs.length && <div className="text-slate-400">Nenhum ambiente configurado.</div>}
+              <button onClick={() => setEnvDialog(true)} className="flex items-center gap-1.5 text-[12px] text-indigo-300 hover:text-indigo-200">
+                <Settings size={13} /> {envs.length ? "Gerenciar ambientes" : "Adicionar ambiente"}
+              </button>
             </Section>
 
             <Section title="Adicionar tabela (autocomplete)">
@@ -832,13 +826,13 @@ function Inner() {
 
         {/* Canvas */}
         <main className="relative min-w-0 flex-1">
-          <div className="absolute left-3 right-3 top-3 z-10 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0a101d]/90 px-2 py-1.5 backdrop-blur">
+          <div className="absolute left-3 right-3 top-3 z-10 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-surface/90 px-2 py-1.5 backdrop-blur">
             <div className="w-64 min-w-[140px] shrink">
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 title={name}
-                className="w-full truncate rounded-md bg-transparent px-2 py-0.5 text-[14px] font-semibold text-white outline-none hover:bg-slate-800 focus:bg-slate-800"
+                className="w-full truncate rounded-md bg-transparent px-2 py-0.5 text-[14px] font-semibold text-strong outline-none hover:bg-slate-800 focus:bg-slate-800"
               />
               <div className="flex items-center gap-1 px-2 text-[10.5px] leading-4 text-slate-500">
                 {dirty && <span title="Alterações não salvas" className="text-amber-400">●</span>}
@@ -890,7 +884,7 @@ function Inner() {
               {busy ? <Loader2 size={15} className="animate-spin text-indigo-400" /> : <AlertTriangle size={15} className="text-amber-400" />}
               <span className={busy ? "text-slate-200" : "text-amber-200"}>{busy ?? error}</span>
               {!busy && (
-                <button onClick={() => setError(null)} className="text-slate-500 hover:text-white">
+                <button onClick={() => setError(null)} className="text-slate-500 hover:text-strong">
                   <X size={14} />
                 </button>
               )}
@@ -920,31 +914,32 @@ function Inner() {
             minZoom={0.05}
             maxZoom={2}
             fitView
+            colorMode={theme}
             proOptions={{ hideAttribution: true }}
           >
-            <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#1b2640" />
+            <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color={theme === "dark" ? "#1b2640" : "#cbd5e1"} />
             <Controls position="bottom-left" />
-            <MiniMap pannable zoomable nodeColor="#4f46e5" maskColor="rgba(7,11,20,0.7)" />
+            <MiniMap pannable zoomable nodeColor="#4f46e5" maskColor={theme === "dark" ? "rgba(7,11,20,0.7)" : "rgba(241,245,249,0.7)"} />
           </ReactFlow>
         </main>
 
         {/* Detalhe da tabela selecionada */}
         {sel && (
-          <aside className="flex w-[300px] shrink-0 flex-col border-l border-slate-800 bg-[#0a101d]">
+          <aside className="flex w-[300px] shrink-0 flex-col border-l border-slate-800 bg-surface">
             <div className="border-b border-slate-800 px-4 py-3">
               <div className="flex items-start justify-between">
                 <div className="min-w-0">
-                  <div className="truncate text-[14px] font-semibold text-white">{sel.displayName}</div>
+                  <div className="truncate text-[14px] font-semibold text-strong">{sel.displayName}</div>
                   <div className="mono truncate text-[11px] text-slate-400">{sel.logicalName}</div>
                 </div>
-                <button onClick={() => setSelected(null)} className="text-slate-500 hover:text-white">
+                <button onClick={() => setSelected(null)} className="text-slate-500 hover:text-strong">
                   <X size={15} />
                 </button>
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px]">
-                <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-white">{sel.columns.length}</div>colunas</div>
-                <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-white">{sel.columns.filter((c) => c.targets?.length).length}</div>lookups</div>
-                <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-white">{sel.columns.filter((c) => isPolymorphic(c)).length}</div>polimórf.</div>
+                <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-strong">{sel.columns.length}</div>colunas</div>
+                <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-strong">{sel.columns.filter((c) => c.targets?.length).length}</div>lookups</div>
+                <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-strong">{sel.columns.filter((c) => isPolymorphic(c)).length}</div>polimórf.</div>
               </div>
             </div>
             <div className="flex-1 overflow-y-auto">
@@ -1087,6 +1082,15 @@ function Inner() {
           )}
         </Modal>
       )}
+      {envDialog && (
+        <EnvManager
+          envs={envs}
+          confirmAsk={confirmAsk}
+          onClose={() => setEnvDialog(false)}
+          onChanged={reloadEnvs}
+        />
+      )}
+
       {confirmState && (
         <Modal title={confirmState.title} onClose={() => answerConfirm(false)}>
           <p className="mb-5 text-slate-300">{confirmState.message}</p>

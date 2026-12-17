@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, renameSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +15,8 @@ export interface EnvConfig {
   tenantId: string;
 }
 
+const configFile = () => process.env.CONFIG_PATH ?? path.join(ROOT, "config.json");
+
 /** Normaliza chaves: tira espaços/":" e ignora maiúsculas ("name:" -> "name", "isProduction " -> "isproduction"). */
 function norm(obj: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -22,11 +24,10 @@ function norm(obj: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+/** Sem config.json a lista começa vazia: os ambientes são criados pela tela. */
 export function loadEnvironments(): EnvConfig[] {
-  const file = process.env.CONFIG_PATH ?? path.join(ROOT, "config.json");
-  if (!existsSync(file)) {
-    throw new Error(`config.json não encontrado em ${file}. Copie config.example.json para config.json.`);
-  }
+  const file = configFile();
+  if (!existsSync(file)) return [];
   const raw = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   const list: Record<string, unknown>[] = raw.Environments ?? raw.environments ?? [];
   return list.map((e) => {
@@ -41,4 +42,24 @@ export function loadEnvironments(): EnvConfig[] {
       tenantId: String(n.tenantid),
     };
   });
+}
+
+/** Grava config.json (formato normalizado). Na primeira gravação guarda uma cópia do original em config.json.bak. */
+export function saveEnvironments(list: EnvConfig[]): void {
+  const file = configFile();
+  if (existsSync(file) && !existsSync(file + ".bak")) copyFileSync(file, file + ".bak");
+  const data = {
+    Environments: list.map((e) => ({
+      name: e.name,
+      isProduction: e.isProduction,
+      isManaged: e.isManaged,
+      url: e.url,
+      ClientId: e.clientId,
+      ClientSecret: e.clientSecret,
+      TenantId: e.tenantId,
+    })),
+  };
+  const tmp = file + ".tmp";
+  writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600 });
+  renameSync(tmp, file);
 }

@@ -51,6 +51,12 @@ export class DataverseClient {
 
   constructor(public env: EnvConfig) {}
 
+  /** Testa credenciais e acesso à Web API (WhoAmI). */
+  async test(): Promise<{ organizationId: string }> {
+    const r = await this.get<{ OrganizationId: string }>("/WhoAmI");
+    return { organizationId: r.OrganizationId };
+  }
+
   private async getToken(): Promise<string> {
     if (this.token && this.token.exp > Date.now() + 60_000) return this.token.value;
     const res = await fetch(`https://login.microsoftonline.com/${this.env.tenantId}/oauth2/v2.0/token`, {

@@ -63,7 +63,7 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         ))}
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] font-semibold text-white">{meta.displayName}</div>
+            <div className="truncate text-[14px] font-semibold text-strong">{meta.displayName}</div>
             <div className="mono truncate text-[10.5px] text-slate-400">{meta.logicalName}</div>
           </div>
           <button title="Mostrar colunas" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
@@ -79,17 +79,17 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
 
   return (
     <div
-      className={`w-[330px] overflow-hidden rounded-xl border bg-[#0d1424]/95 shadow-xl shadow-black/50 backdrop-blur ${
+      className={`w-[330px] overflow-hidden rounded-xl border bg-node/95 shadow-xl shadow-black/50 backdrop-blur ${
         selected ? "border-indigo-400 ring-2 ring-indigo-500/40" : "border-slate-700/80"
       }`}
     >
       <Handle type="target" position={Position.Left} id="in" style={{ top: 22, background: "#6366f1" }} />
       <div className={`flex items-center gap-2 border-b border-slate-700/70 px-3 py-2 ${meta.isCustom ? "bg-gradient-to-r from-indigo-600/30 to-violet-600/10" : "bg-slate-800/50"}`}>
-        <button className="nodrag text-slate-400 hover:text-white" onClick={() => setCollapsed((v) => !v)}>
+        <button className="nodrag text-slate-400 hover:text-strong" onClick={() => setCollapsed((v) => !v)}>
           {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
         </button>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-white">{meta.displayName}</div>
+          <div className="truncate text-[13px] font-semibold text-strong">{meta.displayName}</div>
           <div className="mono truncate text-[10.5px] text-slate-400">{meta.logicalName}</div>
         </div>
         <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${meta.isCustom ? "bg-indigo-500/20 text-indigo-300" : "bg-slate-600/30 text-slate-300"}`}>

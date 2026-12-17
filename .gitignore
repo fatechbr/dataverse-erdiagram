@@ -5,3 +5,5 @@ dist
 config.json
 .vite
 *.log
+config.json.bak
+config.json.tmp
