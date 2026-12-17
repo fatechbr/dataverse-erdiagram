@@ -124,6 +124,7 @@ function Inner() {
   const [ignoreBase, setIgnoreBase] = useState(true);
   const [colSearch, setColSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  const [compact, setCompact] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<null | "open" | "mermaid" | "markdown" | "diff">(null);
@@ -175,13 +176,13 @@ function Inner() {
             id: t,
             type: "table" as const,
             position: old?.position ?? posRef.current[t] ?? { x: 0, y: 0 },
-            data: { meta: meta[t], settings, inDiagram, search: colSearch },
+            data: { meta: meta[t], settings, inDiagram, search: colSearch, compact: compact.has(t) },
             measured: old?.measured,
             selected: old?.selected,
           };
         }),
     );
-  }, [tables, meta, settings, inDiagram, colSearch, setNodes]);
+  }, [tables, meta, settings, inDiagram, colSearch, compact, setNodes]);
 
   const diagramEdges = useMemo(() => buildEdges(tables, meta, settings), [tables, meta, settings]);
   const edges: Edge[] = useMemo(
@@ -210,6 +211,7 @@ function Inner() {
 
   // ---- layout ----
   const estimate = (m: EntityMeta) => {
+    if (compact.has(m.logicalName)) return 64;
     const cols = visibleColumns(m, settings);
     return Math.min(60 + cols.length * 30 + cols.filter((c) => c.targets?.length).length * 14, 560);
   };
@@ -312,8 +314,16 @@ function Inner() {
     setSelected((s) => (s === t ? null : s));
   };
 
+  const toggleCompact = (t: string) =>
+    setCompact((s) => {
+      const n = new Set(s);
+      n.has(t) ? n.delete(t) : n.add(t);
+      return n;
+    });
+
   const actions = useMemo(
     () => ({
+      toggleCompact,
       add: (ts: string[]) => addTables(ts),
       expand: (t: string) => {
         const m = meta[t];
@@ -340,6 +350,7 @@ function Inner() {
     updatedAt: new Date().toISOString(),
     settings,
     tables,
+    compact: tables.filter((t) => compact.has(t)),
     positions: Object.fromEntries(nodes.map((n) => [n.id, n.position])),
     snapshot: Object.fromEntries(tables.filter((t) => meta[t]).map((t) => [t, meta[t]])),
   });
@@ -362,6 +373,7 @@ function Inner() {
     setName(d.name);
     setSettings({ ...DEFAULT_SETTINGS, ...d.settings });
     setMeta(d.snapshot);
+    setCompact(new Set(d.compact ?? []));
     setTables(d.tables.filter((t) => d.snapshot[t]));
     setNodes([]);
     if (envs.some((e) => e.name === d.environment)) setEnv(d.environment);
@@ -427,10 +439,10 @@ function Inner() {
     }
   };
 
-  const mermaid = useMemo(() => (dialog === "mermaid" ? toMermaid(tables, meta, settings) : ""), [dialog, tables, meta, settings]);
+  const mermaid = useMemo(() => (dialog === "mermaid" ? toMermaid(tables, meta, settings, compact) : ""), [dialog, tables, meta, settings, compact]);
   const markdown = useMemo(
-    () => (dialog === "markdown" ? toMarkdown({ name, environment: env, solution: solution?.uniqueName, tables, meta, settings }) : ""),
-    [dialog, name, env, solution, tables, meta, settings],
+    () => (dialog === "markdown" ? toMarkdown({ name, environment: env, solution: solution?.uniqueName, tables, meta, settings, compact }) : ""),
+    [dialog, name, env, solution, tables, meta, settings, compact],
   );
 
   // ---- itens de autocomplete ----
@@ -686,6 +698,11 @@ function Inner() {
                   ))}
                   {!incoming.length && <div className="text-slate-500">Nada novo para adicionar.</div>}
                 </div>
+              </Section>
+              <Section title="Exibição">
+                <Btn onClick={() => toggleCompact(sel.logicalName)}>
+                  {compact.has(sel.logicalName) ? "Mostrar colunas" : "Abstrair (só o quadrado)"}
+                </Btn>
               </Section>
               <Section title="Dados">
                 <div className="space-y-1 text-[11.5px] text-slate-400">

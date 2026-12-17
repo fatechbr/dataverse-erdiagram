@@ -99,6 +99,8 @@ export interface DiagramFile {
   settings: DiagramSettings;
   /** Tabelas incluídas no diagrama (logical names) */
   tables: string[];
+  /** Tabelas abstraídas: aparecem só como um quadrado (sem colunas) */
+  compact?: string[];
   positions: Record<string, { x: number; y: number }>;
   /** Metadados no momento do salvamento (permite abrir offline e comparar) */
   snapshot: Record<string, EntityMeta>;

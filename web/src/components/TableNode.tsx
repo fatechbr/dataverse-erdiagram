@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Globe, KeyRound, Plus, Workflow, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, KeyRound, Maximize2, Minimize2, Plus, Workflow, X } from "lucide-react";
 import type { ColumnMeta, DiagramSettings, EntityMeta } from "../../../shared/types";
 import { CHOICE_TYPES, isPolymorphic, LOOKUP_TYPES, visibleColumns } from "../lib/diagram";
 
@@ -9,14 +9,16 @@ export interface NodeData extends Record<string, unknown> {
   settings: DiagramSettings;
   inDiagram: Set<string>;
   search: string;
+  compact: boolean;
 }
 
 export interface Actions {
+  toggleCompact: (table: string) => void;
   add: (tables: string[]) => void;
   expand: (table: string) => void;
   remove: (table: string) => void;
 }
-export const ActionsCtx = createContext<Actions>({ add: () => {}, expand: () => {}, remove: () => {} });
+export const ActionsCtx = createContext<Actions>({ toggleCompact: () => {}, add: () => {}, expand: () => {}, remove: () => {} });
 
 const typeColor = (t: string) => {
   if (LOOKUP_TYPES.has(t)) return "text-violet-300 bg-violet-500/10";
@@ -30,7 +32,7 @@ const typeColor = (t: string) => {
 export type TableFlowNode = Node<NodeData, "table">;
 
 function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
-  const { meta, settings, inDiagram, search } = data;
+  const { meta, settings, inDiagram, search, compact } = data;
   const actions = useContext(ActionsCtx);
   const update = useUpdateNodeInternals();
   const [collapsed, setCollapsed] = useState(false);
@@ -44,7 +46,36 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
 
   useEffect(() => {
     update(id);
-  }, [id, cols.length, collapsed, toggled, settings.showOptions, update]);
+  }, [id, cols.length, collapsed, toggled, settings.showOptions, compact, update]);
+
+  if (compact) {
+    // Só o quadrado. Handles invisíveis mantêm as setas dos lookups saindo da tabela.
+    const lookups = visibleColumns(meta, settings).filter((c) => c.targets?.length);
+    return (
+      <div
+        className={`w-[330px] rounded-xl border bg-gradient-to-r ${meta.isCustom ? "from-indigo-600/30 to-violet-600/10" : "from-slate-700/40 to-slate-800/40"} px-3 py-3 shadow-xl shadow-black/50 ${
+          selected ? "border-indigo-400 ring-2 ring-indigo-500/40" : "border-slate-600/80"
+        }`}
+      >
+        <Handle type="target" position={Position.Left} id="in" style={{ background: "#6366f1" }} />
+        {lookups.map((c) => (
+          <Handle key={c.logicalName} type="source" position={Position.Right} id={c.logicalName} style={{ opacity: 0, background: "#a78bfa" }} />
+        ))}
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[14px] font-semibold text-white">{meta.displayName}</div>
+            <div className="mono truncate text-[10.5px] text-slate-400">{meta.logicalName}</div>
+          </div>
+          <button title="Mostrar colunas" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
+            <Maximize2 size={14} />
+          </button>
+          <button title="Remover do diagrama" className="nodrag text-slate-500 hover:text-rose-400" onClick={() => actions.remove(id)}>
+            <X size={14} />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -64,6 +95,9 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${meta.isCustom ? "bg-indigo-500/20 text-indigo-300" : "bg-slate-600/30 text-slate-300"}`}>
           {meta.isCustom ? "custom" : "system"}
         </span>
+        <button title="Abstrair: mostrar só o quadrado, sem colunas" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
+          <Minimize2 size={14} />
+        </button>
         <button title="Expandir lookups (adicionar tabelas referenciadas)" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.expand(id)}>
           <Workflow size={14} />
         </button>

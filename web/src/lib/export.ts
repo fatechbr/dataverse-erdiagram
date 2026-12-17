@@ -4,11 +4,15 @@ import { isPolymorphic, optionSetLabel, visibleColumns, buildEdges } from "./dia
 const clean = (s: string) => s.replace(/["\r\n|]/g, " ").trim();
 const mermaidType = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "") || "unknown";
 
-export function toMermaid(tables: string[], meta: Record<string, EntityMeta>, s: DiagramSettings): string {
+export function toMermaid(tables: string[], meta: Record<string, EntityMeta>, s: DiagramSettings, compact: Set<string> = new Set()): string {
   const L: string[] = ["erDiagram"];
   for (const t of tables) {
     const m = meta[t];
     if (!m) continue;
+    if (compact.has(t)) {
+      L.push(`  ${t} {`, `    string ${m.primaryIdAttribute} PK`, "  }");
+      continue;
+    }
     L.push(`  ${t} {`);
     for (const c of visibleColumns(m, s)) {
       const keys = [c.isPrimaryId ? "PK" : c.targets?.length ? "FK" : ""].filter(Boolean).join(",");
@@ -46,8 +50,10 @@ export function toMarkdown(args: {
   tables: string[];
   meta: Record<string, EntityMeta>;
   settings: DiagramSettings;
+  compact?: Set<string>;
 }): string {
   const { name, environment, solution, tables, meta, settings } = args;
+  const compact = args.compact ?? new Set<string>();
   const filterLabel = { all: "todas as colunas", custom: "somente colunas customizadas", system: "somente colunas de sistema" }[settings.columnFilter];
   const set = new Set(tables);
   const L: string[] = [];
@@ -57,13 +63,17 @@ export function toMarkdown(args: {
   L.push(`- Gerado em: ${new Date().toISOString()}`);
   L.push(`- Filtro de colunas: ${filterLabel}${settings.hideAudit ? " (sem colunas de auditoria)" : ""}`);
   L.push(`- Tabelas: ${tables.length}`, "");
-  L.push("## Diagrama de relacionamento", "", "```mermaid", toMermaid(tables, meta, settings), "```", "");
+  L.push("## Diagrama de relacionamento", "", "```mermaid", toMermaid(tables, meta, settings, compact), "```", "");
   L.push("## √çndice", "");
   for (const t of tables) if (meta[t]) L.push(`- [${meta[t].displayName}](#${t}) ‚Äî \`${t}\``);
   L.push("");
   for (const t of tables) {
     const m = meta[t];
     if (!m) continue;
+    if (compact.has(t)) {
+      L.push(`## ${t}`, "", `**${m.displayName}** ∑ ${m.isCustom ? "tabela customizada" : "tabela de sistema"} ∑ _abstraÌda (colunas omitidas)_`, "");
+      continue;
+    }
     const cols = visibleColumns(m, settings);
     L.push(`## ${t}`, "");
     L.push(`**${m.displayName}** ¬∑ ${m.isCustom ? "tabela customizada" : "tabela de sistema"} ¬∑ PK \`${m.primaryIdAttribute}\`${m.primaryNameAttribute ? ` ¬∑ nome \`${m.primaryNameAttribute}\`` : ""}`, "");
