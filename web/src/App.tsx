@@ -68,6 +68,8 @@ import { layoutGraph } from "./lib/layout";
 
 const nodeTypes = { table: TableNode };
 const edgeTypes = { selfLoop: SelfLoopEdge };
+/** Distinct hues for N:1 lines (green is left out: it marks N:N). Mid-tones that read on dark and light backgrounds. */
+const EDGE_PALETTE = ["#8b5cf6", "#3b82f6", "#ec4899", "#f97316", "#06b6d4", "#eab308", "#ef4444", "#a855f7", "#0ea5e9", "#d946ef", "#f59e0b", "#6366f1"];
 const slug = (s: string) => s.trim().replace(/[^a-zA-Z0-9_\-. ]+/g, "_").replace(/\s+/g, "-") || "diagram";
 
 function IconBtn({ children, onClick, disabled, title }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; title: string }) {
@@ -410,12 +412,31 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
     return out;
   }, [diagramEdges]);
 
+  /**
+   * Line color. N:N stays green; each N:1 line gets its own hue, cycling through the palette per source table,
+   * so the lookups leaving the same table are told apart (polymorphic ones stay dashed).
+   */
+  const edgeColors = useMemo(() => {
+    const perTable = new Map<string, number>();
+    const out = new Map<string, string>();
+    for (const e of diagramEdges) {
+      if (e.kind === "N:N") {
+        out.set(e.id, "#34d399");
+        continue;
+      }
+      const i = perTable.get(e.source) ?? 0;
+      perTable.set(e.source, i + 1);
+      out.set(e.id, EDGE_PALETTE[i % EDGE_PALETTE.length]);
+    }
+    return out;
+  }, [diagramEdges]);
+
   const edges: Edge[] = useMemo(
     () =>
       diagramEdges.map((e) => {
         const loop = loops.get(e.id);
         const dim = selectedEdge ? e.id !== selectedEdge : selected && e.source !== selected && e.target !== selected;
-        const color = e.kind === "N:N" ? "#34d399" : e.polymorphic ? "#f59e0b" : "#8b5cf6";
+        const color = edgeColors.get(e.id) ?? "#8b5cf6";
         return {
           id: e.id,
           source: e.source,
@@ -432,7 +453,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
           markerStart: e.kind === "N:N" ? { type: MarkerType.ArrowClosed, color } : undefined,
         };
       }),
-    [diagramEdges, selected, selectedEdge, xs, loops],
+    [diagramEdges, selected, selectedEdge, xs, loops, edgeColors],
   );
 
   // ---- multi-selection ----
@@ -1409,7 +1430,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
         {/* Selected relationship details */}
         {!sel && edgeInfo && (() => {
           const { e, src, tgt, column, rel } = edgeInfo;
-          const color = e.kind === "N:N" ? "#34d399" : e.polymorphic ? "#f59e0b" : "#8b5cf6";
+          const color = edgeColors.get(e.id) ?? "#8b5cf6";
           const kindLabel = e.kind === "N:N" ? "Many-to-many (N:N)" : "Many-to-one (N:1)";
           const TableLink = ({ role, name, m }: { role: string; name: string; m?: EntityMeta }) => (
             <button onClick={() => selectTable(name)} title="Show this table's details" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-slate-800">
