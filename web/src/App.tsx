@@ -17,6 +17,7 @@ import { toPng } from "html-to-image";
 import {
   AlertTriangle,
   ChevronDown,
+  CheckCircle2,
   FilePlus,
   Moon,
   Sun,
@@ -212,6 +213,7 @@ function Inner() {
   const [tables, setTables] = useState<string[]>([]);
   const [meta, setMeta] = useState<Record<string, EntityMeta>>({});
   const [settings, setSettings] = useState<DiagramSettings>(DEFAULT_SETTINGS);
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     message: string;
@@ -644,7 +646,8 @@ function Inner() {
       const gone = r.errors.map((e) => `${e.name}: ${e.error.slice(0, 100)}`);
       setDiffs(found);
       if (gone.length) setError("Tabelas não encontradas/erro: " + gone.join("; "));
-      setDialog("diff");
+      if (found.length) setDialog("diff");
+      else if (!gone.length) setNotice({ title: "Tudo atualizado", message: `O diagrama está igual ao Dataverse (${env}).` });
     } catch (e) {
       fail(e);
     } finally {
@@ -1063,9 +1066,7 @@ function Inner() {
 
       {dialog === "diff" && (
         <Modal title="Re-sincronização" wide onClose={() => setDialog(null)}>
-          {!diffs.length ? (
-            <div className="text-emerald-300">Nenhuma diferença: o diagrama está igual ao Dataverse ({env}).</div>
-          ) : (
+          {(
             <div className="space-y-4">
               <div className="text-slate-400">{diffs.length} tabela(s) mudaram desde a última carga. O diagrama já foi atualizado; salve para persistir.</div>
               {diffs.map((d) => (
@@ -1082,6 +1083,20 @@ function Inner() {
           )}
         </Modal>
       )}
+      {notice && (
+        <Modal title={notice.title} narrow onClose={() => setNotice(null)}>
+          <div className="flex items-start gap-3">
+            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-400" />
+            <p className="text-slate-300">{notice.message}</p>
+          </div>
+          <div className="mt-5 flex justify-end">
+            <Btn primary onClick={() => setNotice(null)}>
+              OK
+            </Btn>
+          </div>
+        </Modal>
+      )}
+
       {envDialog && (
         <EnvManager
           envs={envs}

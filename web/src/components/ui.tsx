@@ -1,11 +1,11 @@
 import type React from "react";
 import { X } from "lucide-react";
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide, narrow }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; narrow?: boolean }) {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-6" onMouseDown={onClose}>
       <div
-        className={`flex max-h-[85vh] w-full flex-col rounded-2xl border border-slate-700 bg-surface2 shadow-2xl ${wide ? "max-w-4xl" : "max-w-xl"}`}
+        className={`flex max-h-[85vh] w-full flex-col rounded-2xl border border-slate-700 bg-surface2 shadow-2xl ${wide ? "max-w-4xl" : narrow ? "max-w-sm" : "max-w-xl"}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
