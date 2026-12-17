@@ -3,14 +3,7 @@
   <head>
     <link rel="icon" type="image/png" href="/icon.png" />
     <meta charset="UTF-8" />
-    <script>
-      try {
-        if (localStorage.getItem("theme") === "light") {
-          document.documentElement.classList.remove("dark");
-          document.documentElement.classList.add("light");
-        }
-      } catch (e) {}
-    </script>
+    <script src="/theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dataverse ER Diagram</title>
   </head>

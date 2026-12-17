@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w web\"",
     "build": "npm run build -w web",
+    "build:extension": "node scripts/build-extension.mjs",
     "typecheck": "tsc -p server --noEmit && tsc -p web --noEmit"
   },
   "devDependencies": {

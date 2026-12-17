@@ -40,6 +40,7 @@ import {
   Save,
   Trash2,
   X,
+  LogOut,
 } from "lucide-react";
 import type {
   ColumnFilter,
@@ -208,7 +209,16 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Inner() {
+interface AppProps {
+  /** "browser": signed in with Microsoft. "server": local server with config.json. */
+  mode: "browser" | "server";
+  user?: string;
+  orgUrl?: string;
+  onDisconnect: () => void;
+}
+
+function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
+  const browserMode = mode === "browser";
   const rf = useReactFlow();
   const [envs, setEnvs] = useState<EnvironmentInfo[]>([]);
   const [env, setEnv] = useState("");
@@ -803,7 +813,18 @@ function Inner() {
           </div>
 
           <div className="flex-1 overflow-y-auto">
-            <Section title="Environment">
+            {browserMode ? (
+              <Section title="Environment">
+                <div className="rounded-lg border border-indigo-500/40 bg-indigo-600/10 px-3 py-2">
+                  <div className="truncate text-[12.5px] font-medium text-strong" title={orgUrl}>{env || orgUrl}</div>
+                  <div className="truncate text-[11px] text-slate-400" title={user}>{user}</div>
+                </div>
+                <button onClick={onDisconnect} className="flex items-center gap-1.5 text-[12px] text-indigo-300 hover:text-indigo-200">
+                  <LogOut size={13} /> Disconnect
+                </button>
+              </Section>
+            ) : (
+              <Section title="Environment">
               <div className="flex flex-wrap gap-1.5">
                 {envs.map((e) => (
                   <button
@@ -823,6 +844,7 @@ function Inner() {
                 <Settings size={13} /> {envs.length ? "Manage environments" : "Add environment"}
               </button>
             </Section>
+            )}
 
             <Section title="Add table (autocomplete)">
               <Autocomplete
@@ -917,9 +939,11 @@ function Inner() {
             <IconBtn title="Open a .dverd file from any folder" onClick={openFromDisk}>
               <FolderOpen size={16} />
             </IconBtn>
-            <IconBtn title="Diagrams saved in the project's diagrams/ folder" onClick={openDialog}>
-              <Library size={16} />
-            </IconBtn>
+            {!browserMode && (
+              <IconBtn title="Diagrams saved in the project's diagrams/ folder" onClick={openDialog}>
+                <Library size={16} />
+              </IconBtn>
+            )}
             <Btn primary onClick={() => save(false)} disabled={!tables.length} title={fileName ? `Save to ${fileName}` : "Choose where to save"}>
               <Save size={14} /> Save
             </Btn>
@@ -1163,7 +1187,7 @@ function Inner() {
         </Modal>
       )}
 
-      {envDialog && (
+      {envDialog && !browserMode && (
         <EnvManager
           envs={envs}
           confirmAsk={confirmAsk}
@@ -1193,10 +1217,10 @@ function Inner() {
   );
 }
 
-export default function App() {
+export default function App(props: AppProps) {
   return (
     <ReactFlowProvider>
-      <Inner />
+      <Inner {...props} />
     </ReactFlowProvider>
   );
 }

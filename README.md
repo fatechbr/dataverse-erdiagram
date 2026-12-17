@@ -24,32 +24,61 @@ It is a modern web alternative to the table-picking experience of the XrmToolBox
 
 ## Getting started
 
-Requirements: Node.js 20+ and a Microsoft Entra **App Registration** with an application user in each Dataverse environment you want to read (client credentials flow, read access to metadata).
+Requirements: Node.js 20+.
 
 ```bash
 npm install
+```
+
+There are three ways to connect. The first two sign you in with your own Microsoft work account, so your Dataverse permissions apply and no secret is involved.
+
+### Browser extension (Chrome and Edge)
+
+```bash
+npm run build:extension   # output: dist/extension
+```
+
+Open `chrome://extensions` or `edge://extensions`, turn on **Developer mode**, click **Load unpacked** and select `dist/extension`. Click the toolbar button, enter your environment URL and choose **Connect and get token**.
+
+The extension signs in the same way as Dataverse REST Builder: the OAuth implicit flow with the well-known public client `51f81489-12ee-4a9e-aaae-a2591f45987d` and the redirect URI `https://callbackurl`. The extension reads the token from the sign-in tab and closes it. Most organizations already allow this client, so no admin approval is needed.
+
+### Website
+
+```bash
+npm run dev   # http://localhost:5173
+```
+
+The website signs in with MSAL (authorization code + PKCE) using the multi-tenant app registration of this project. If your organization blocks user consent for unverified apps you will see **Need admin approval**. Ask an admin to consent once, or paste the client ID of an app registration your organization already approved under **Advanced** on the start page. That app needs a single-page application redirect URI for the site origin and the delegated **Dynamics CRM / user_impersonation** permission.
+
+### Local server (advanced)
+
+For app-only access with client credentials. Each environment needs an application user.
+
+```bash
 cp config.example.json config.json   # add your environments, or create them from the UI
 npm run dev                           # API on :3001, web on http://localhost:5173
 ```
 
-`config.json` is ignored by Git. You can also leave it out and add environments from **Manage environments** in the UI.
+On the start page open **Advanced** and choose **Use the local server and its config.json instead**. `config.json` is ignored by Git.
 
 ## Security
 
-- Client secrets are stored only in `config.json` on the machine running the backend and are **never** sent to the browser.
+- Sign-in tokens stay in the browser tab (session storage) and are never sent anywhere except Dataverse. Closing the tab ends the session.
+- Client secrets for the local server are stored only in `config.json` on that machine and are **never** sent to the browser.
 - The app only **reads metadata**. It never writes to Dataverse.
-- Do not expose the local backend to the internet: it has no authentication. The planned browser-only version will not need a backend at all.
+- Do not expose the local backend to the internet: it has no authentication.
 
 ## Roadmap
 
-- [ ] Browser-only version: sign in with your own Microsoft account (MSAL, authorization code + PKCE), no server and nothing stored remotely.
-- [ ] Browser extension for Chrome and Edge.
+- [x] Browser-only sign-in with your own Microsoft account, no server and nothing stored remotely.
+- [x] Browser extension for Chrome and Edge.
+- [ ] Publish the extension in the Chrome Web Store and Edge Add-ons.
 - [ ] XrmToolBox plugin.
 - [ ] More export options.
 
 ## Tech stack
 
-React, TypeScript, Vite, Tailwind CSS, [React Flow](https://reactflow.dev), dagre, Fastify.
+React, TypeScript, Vite, Tailwind CSS, [React Flow](https://reactflow.dev), dagre, MSAL, Fastify.
 
 ## License
 
