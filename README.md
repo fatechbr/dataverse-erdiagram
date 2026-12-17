@@ -68,6 +68,8 @@ On the start page open **Advanced** and choose **Use the local server and its co
 - The app only **reads metadata**. It never writes to Dataverse.
 - Do not expose the local backend to the internet: it has no authentication.
 
+Read the [privacy policy](PRIVACY.md).
+
 ## Roadmap
 
 - [x] Browser-only sign-in with your own Microsoft account, no server and nothing stored remotely.
