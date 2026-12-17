@@ -71,7 +71,7 @@ export function toMarkdown(args: {
     const m = meta[t];
     if (!m) continue;
     if (compact.has(t)) {
-      L.push(`## ${t}`, "", `**${m.displayName}** · ${m.isCustom ? "tabela customizada" : "tabela de sistema"} · _abstraída (colunas omitidas)_`, "");
+      L.push(`## ${t}`, "", `**${m.displayName}** Â· ${m.isCustom ? "tabela customizada" : "tabela de sistema"} Â· _abstraÃ­da (colunas omitidas)_`, "");
       continue;
     }
     const cols = visibleColumns(m, settings);

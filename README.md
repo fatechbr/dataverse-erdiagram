@@ -1,4 +1,4 @@
-# Dataverse ER Diagram
+﻿# Dataverse ER Diagram
 
 Portal web para montar diagramas ER de tabelas do Dataverse (alternativa ao ERD Creator do XrmToolBox).
 
@@ -15,7 +15,7 @@ npm run dev                          # API :3001 + Web http://localhost:5173
 - Lookups com seta da coluna até a tabela alvo; polimórficos em âmbar/tracejado.
 - Choices com opções, marcados como global (com nome) ou local.
 - Relações N:1 e N:N; filtro de colunas Todas/Custom/Sistema; ocultar auditoria.
-- Salvar em `diagrams/*.json`, abrir, importar/exportar JSON, Markdown, Mermaid e PNG.
+- Salvar/abrir em qualquer pasta (extensão `.dverd`, conteúdo JSON). Exporta JSON, Markdown, Mermaid e PNG.
 - Re-sincronizar: recarrega metadados e lista colunas novas, removidas e alteradas.
 
 ## Segurança

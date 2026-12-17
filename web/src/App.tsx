@@ -16,6 +16,11 @@ import {
 import { toPng } from "html-to-image";
 import {
   AlertTriangle,
+  ChevronDown,
+  FilePlus,
+  Library,
+  SaveAll,
+  XCircle,
   Download,
   FolderOpen,
   Image as ImageIcon,
@@ -70,12 +75,137 @@ function Btn({ children, onClick, disabled, title, primary }: { children: React.
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition disabled:opacity-40 ${
+      className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-medium transition disabled:opacity-40 ${
         primary ? "bg-indigo-600 text-white hover:bg-indigo-500" : "border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
       }`}
     >
       {children}
     </button>
+  );
+}
+
+function IconBtn({ children, onClick, disabled, title }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; title: string }) {
+  return (
+    <button
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onClick={onClick}
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-transparent text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 disabled:opacity-30 disabled:hover:border-transparent disabled:hover:bg-transparent"
+    >
+      {children}
+    </button>
+  );
+}
+
+function ExportMenu({ items, disabled }: { items: { label: string; hint: string; onClick: () => void }[]; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <Btn onClick={() => setOpen((v) => !v)} disabled={disabled} title="Exportar o diagrama">
+        <Download size={14} /> Exportar <ChevronDown size={13} />
+      </Btn>
+      {open && (
+        <div className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-lg border border-slate-700 bg-slate-900 shadow-2xl shadow-black/60">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              onClick={() => {
+                setOpen(false);
+                it.onClick();
+              }}
+              className="flex w-full flex-col px-3 py-2 text-left hover:bg-indigo-600/25"
+            >
+              <span className="text-slate-100">{it.label}</span>
+              <span className="text-[10.5px] text-slate-500">{it.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface RelatedItem {
+  name: string;
+  /** colunas lookup que apontam para a tabela */
+  via: string[];
+}
+
+function RelatedPicker({
+  display,
+  items,
+  labelOf,
+  cancelLabel,
+  onCancel,
+  onConfirm,
+}: {
+  display: string;
+  items: RelatedItem[];
+  labelOf: (name: string) => string;
+  cancelLabel: string;
+  onCancel: () => void;
+  onConfirm: (names: string[], twoLevels: boolean) => void;
+}) {
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(items.map((i) => i.name)));
+  const [q, setQ] = useState("");
+  const [twoLevels, setTwoLevels] = useState(false);
+  const term = q.trim().toLowerCase();
+  const shown = items.filter((i) => !term || `${i.name} ${labelOf(i.name)} ${i.via.join(" ")}`.toLowerCase().includes(term));
+  const toggle = (n: string) =>
+    setPicked((p) => {
+      const x = new Set(p);
+      x.has(n) ? x.delete(n) : x.add(n);
+      return x;
+    });
+  return (
+    <Modal title={`Adicionar tabelas relacionadas a ${display}`} onClose={onCancel}>
+      <div className="mb-3 flex items-center gap-2">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Filtrar…"
+          autoFocus
+          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 outline-none focus:border-indigo-500"
+        />
+        <Btn onClick={() => setPicked((p) => new Set([...p, ...shown.map((i) => i.name)]))}>Marcar todas</Btn>
+        <Btn onClick={() => setPicked((p) => new Set([...p].filter((n) => !shown.some((i) => i.name === n))))}>Nenhuma</Btn>
+      </div>
+      <div className="max-h-[45vh] space-y-0.5 overflow-auto rounded-lg border border-slate-800 p-1">
+        {shown.map((i) => (
+          <label key={i.name} className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-slate-800/70">
+            <input type="checkbox" checked={picked.has(i.name)} onChange={() => toggle(i.name)} className="accent-indigo-500" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-slate-100">{labelOf(i.name)}</span>
+              <span className="mono block truncate text-[11px] text-slate-500">
+                {i.name} · via {i.via.join(", ")}
+              </span>
+            </span>
+          </label>
+        ))}
+        {!shown.length && <div className="px-2 py-3 text-slate-500">Nada encontrado</div>}
+      </div>
+      <div className="mt-3">
+        <Check checked={twoLevels} onChange={setTwoLevels} label="Também trazer as relacionadas das selecionadas (2 níveis)" />
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <span className="text-slate-400">
+          {picked.size} de {items.length} selecionadas
+        </span>
+        <div className="flex gap-2">
+          <Btn onClick={onCancel}>{cancelLabel}</Btn>
+          <Btn primary disabled={!picked.size} onClick={() => onConfirm([...picked], twoLevels)}>
+            Adicionar {picked.size}
+          </Btn>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -120,7 +250,23 @@ function Inner() {
   const [tables, setTables] = useState<string[]>([]);
   const [meta, setMeta] = useState<Record<string, EntityMeta>>({});
   const [settings, setSettings] = useState<DiagramSettings>(DEFAULT_SETTINGS);
-  const [depth, setDepth] = useState(1);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger: boolean;
+    resolve: (v: boolean) => void;
+  } | null>(null);
+  /** Substitui window.confirm por um modal da própria interface. */
+  const confirmAsk = (o: { title: string; message: string; confirmLabel?: string; danger?: boolean }) =>
+    new Promise<boolean>((resolve) =>
+      setConfirmState({ title: o.title, message: o.message, confirmLabel: o.confirmLabel ?? "Confirmar", danger: !!o.danger, resolve }),
+    );
+  const answerConfirm = (v: boolean) => {
+    confirmState?.resolve(v);
+    setConfirmState(null);
+  };
+  const [ask, setAsk] = useState<{ display: string; items: RelatedItem[]; afterAdd?: boolean } | null>(null);
   const [ignoreBase, setIgnoreBase] = useState(true);
   const [colSearch, setColSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -135,6 +281,28 @@ function Inner() {
   const posRef = useRef<Record<string, { x: number; y: number }>>({});
   const createdAt = useRef(new Date().toISOString());
   const fileInput = useRef<HTMLInputElement>(null);
+  const fileHandle = useRef<any>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [posVersion, setPosVersion] = useState(0);
+  const [savedSig, setSavedSig] = useState<string | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  const markClean = useRef(false);
+  const sig = useMemo(
+    () => JSON.stringify([name, tables, [...compact].sort(), settings, Object.keys(meta).length, posVersion]),
+    [name, tables, compact, settings, meta, posVersion],
+  );
+  useEffect(() => {
+    if (markClean.current) {
+      markClean.current = false;
+      setSavedSig(sig);
+    }
+  }, [sig, epoch]);
+  const dirty = tables.length > 0 && sig !== savedSig;
+  useEffect(() => {
+    const h = (e: BeforeUnloadEvent) => dirty && e.preventDefault();
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
@@ -268,7 +436,7 @@ function Inner() {
           }
         next.forEach((t) => visited.add(t));
         frontier = [...next];
-        if (toAdd.length + frontier.length > 120 && !window.confirm(`Isso vai adicionar mais de ${toAdd.length + frontier.length} tabelas. Continuar?`)) break;
+        if (toAdd.length + frontier.length > 120 && !(await confirmAsk({ title: "Muitas tabelas", message: `Isso vai adicionar mais de ${toAdd.length + frontier.length} tabelas ao diagrama. Continuar?`, confirmLabel: "Continuar" }))) break;
       }
       if (!toAdd.length) return;
       // posiciona somente as novas
@@ -287,11 +455,32 @@ function Inner() {
       setMeta(local);
       setTables(all);
       setTimeout(() => rf.fitView({ padding: 0.15, duration: 500 }), 150);
+      return local;
     } catch (e) {
       fail(e);
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Tabelas apontadas por lookups visíveis de m que ainda não estão no diagrama. */
+  const relatedItems = (m: EntityMeta): RelatedItem[] => {
+    const via = new Map<string, string[]>();
+    for (const c of visibleColumns(m, settings))
+      for (const t of c.targets ?? []) {
+        if (t === m.logicalName || inDiagram.has(t) || (ignoreBase && BASE_TABLES.has(t))) continue;
+        via.set(t, [...(via.get(t) ?? []), c.logicalName]);
+      }
+    return [...via].map(([name, v]) => ({ name, via: v }));
+  };
+
+  /** Adiciona só a tabela e pergunta se quer trazer as tabelas relacionadas (lookups). */
+  const pickTable = async (name: string) => {
+    const local = await addTables([name], 0, `Adicionando ${name}…`);
+    const m = local?.[name];
+    if (!m) return;
+    const items = relatedItems(m);
+    if (items.length) setAsk({ display: m.displayName, items, afterAdd: true });
   };
 
   const loadSolution = async (s: SolutionSummary) => {
@@ -328,10 +517,9 @@ function Inner() {
       expand: (t: string) => {
         const m = meta[t];
         if (!m) return;
-        const targets = new Set<string>();
-        for (const c of visibleColumns(m, settings)) for (const x of c.targets ?? []) if (!inDiagram.has(x) && !(ignoreBase && BASE_TABLES.has(x))) targets.add(x);
-        if (!targets.size) return setError(`Sem novas tabelas para expandir a partir de ${t}.`);
-        addTables([...targets], 0, `Expandindo ${t}…`);
+        const items = relatedItems(m);
+        if (!items.length) return setError(`Sem novas tabelas para expandir a partir de ${t}.`);
+        setAsk({ display: m.displayName, items });
       },
       remove: removeTable,
     }),
@@ -355,14 +543,79 @@ function Inner() {
     snapshot: Object.fromEntries(tables.filter((t) => meta[t]).map((t) => [t, meta[t]])),
   });
 
-  const save = async () => {
+  const saveTypes = [{ description: "Diagrama Dataverse", accept: { "application/json": [".dverd"] } }];
+  const openTypes = [{ description: "Diagrama Dataverse", accept: { "application/json": [".dverd"] } }];
+
+  /** Salva onde o usuário escolher (Chrome/Edge). Sem a API, baixa o arquivo. */
+  /** Pergunta antes de descartar alterações não salvas. */
+  const canDiscard = async () =>
+    !dirty ||
+    (await confirmAsk({
+      title: "Alterações não salvas",
+      message: "Este diagrama tem alterações que ainda não foram salvas. Se continuar, elas serão perdidas.",
+      confirmLabel: "Descartar alterações",
+      danger: true,
+    }));
+
+  /** Fecha o arquivo atual e começa um diagrama novo e vazio. */
+  const closeProject = async () => {
+    if (!(await canDiscard())) return;
+    posRef.current = {};
+    createdAt.current = new Date().toISOString();
+    fileHandle.current = null;
+    markClean.current = true;
+    setFileName(null);
+    setTables([]);
+    setNodes([]);
+    setCompact(new Set());
+    setSelected(null);
+    setSolution(undefined);
+    setName("Novo diagrama");
+    setError(null);
+    setDialog(null);
+    setEpoch((n) => n + 1);
+  };
+
+  const save = async (saveAs = false) => {
+    const w = window as any;
+    const json = JSON.stringify(buildFile(), null, 2);
+    if (!w.showSaveFilePicker) {
+      download(`${slug(name)}.dverd`, json, "application/json");
+      return;
+    }
     try {
-      await api.saveDiagram(slug(name), buildFile());
+      let h = fileHandle.current;
+      if (!h || saveAs) {
+        h = await w.showSaveFilePicker({ suggestedName: `${slug(name)}.dverd`, types: saveTypes });
+        fileHandle.current = h;
+        setFileName(h.name);
+      }
+      const stream = await h.createWritable();
+      await stream.write(json);
+      await stream.close();
       setError(null);
-      setBusy(`Salvo em diagrams/${slug(name)}.json`);
+      setSavedSig(sig);
+      setBusy(`Salvo: ${h.name}`);
       setTimeout(() => setBusy(null), 1600);
     } catch (e) {
-      fail(e);
+      if ((e as Error).name !== "AbortError") fail(e);
+    }
+  };
+
+  /** Abre um diagrama de qualquer pasta da máquina e lembra o arquivo para o próximo "Salvar". */
+  const openFromDisk = async () => {
+    const w = window as any;
+    if (!(await canDiscard())) return;
+    if (!w.showOpenFilePicker) return openDialog();
+    try {
+      const [h] = await w.showOpenFilePicker({ types: openTypes, multiple: false });
+      const text = await (await h.getFile()).text();
+      loadFile(JSON.parse(text));
+      fileHandle.current = h;
+      setFileName(h.name);
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+      setError(e instanceof SyntaxError ? "JSON inválido." : String(e));
     }
   };
 
@@ -378,6 +631,10 @@ function Inner() {
     setNodes([]);
     if (envs.some((e) => e.name === d.environment)) setEnv(d.environment);
     setSolution(undefined);
+    fileHandle.current = null;
+    markClean.current = true;
+    setEpoch((n) => n + 1);
+    setFileName(null);
     setDialog(null);
     setTimeout(() => rf.fitView({ padding: 0.15, duration: 400 }), 200);
   };
@@ -511,19 +768,9 @@ function Inner() {
                 items={entityItems}
                 disabled={!entities.length}
                 placeholder={entities.length ? `Buscar entre ${entities.length} tabelas…` : "Carregando…"}
-                onPick={(it) => addTables([it.key], depth, `Adicionando ${it.key}…`)}
+                onPick={(it) => pickTable(it.key)}
                 keepOpen
               />
-              <div className="flex items-center gap-2 text-slate-400">
-                <span>Seguir lookups até nível</span>
-                <select value={depth} onChange={(e) => setDepth(Number(e.target.value))} className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200">
-                  {[0, 1, 2, 3].map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
               <Check checked={ignoreBase} onChange={setIgnoreBase} label="Ignorar tabelas base (systemuser, team, businessunit…)" />
             </Section>
 
@@ -575,7 +822,7 @@ function Inner() {
                 {!tables.length && <div className="text-slate-500">Adicione tabelas ou carregue uma solution.</div>}
               </div>
               {tables.length > 0 && (
-                <button className="text-[11px] text-slate-500 hover:text-rose-400" onClick={() => window.confirm("Limpar diagrama?") && (setTables([]), setNodes([]), setSelected(null))}>
+                <button className="text-[11px] text-slate-500 hover:text-rose-400" onClick={async () => (await confirmAsk({ title: "Limpar diagrama", message: "Remover todas as tabelas do diagrama?", confirmLabel: "Limpar", danger: true })) && (setTables([]), setNodes([]), setSelected(null))}>
                   Limpar diagrama
                 </button>
               )}
@@ -585,38 +832,57 @@ function Inner() {
 
         {/* Canvas */}
         <main className="relative min-w-0 flex-1">
-          <div className="absolute left-3 right-3 top-3 z-10 flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0a101d]/90 px-3 py-2 backdrop-blur">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-64 rounded-md bg-transparent px-2 py-1 text-[14px] font-semibold text-white outline-none hover:bg-slate-800 focus:bg-slate-800"
-            />
-            <div className="mx-1 h-5 w-px bg-slate-800" />
-            <Btn primary onClick={save} disabled={!tables.length} title="Salvar em diagrams/">
+          <div className="absolute left-3 right-3 top-3 z-10 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0a101d]/90 px-2 py-1.5 backdrop-blur">
+            <div className="w-64 min-w-[140px] shrink">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                title={name}
+                className="w-full truncate rounded-md bg-transparent px-2 py-0.5 text-[14px] font-semibold text-white outline-none hover:bg-slate-800 focus:bg-slate-800"
+              />
+              <div className="flex items-center gap-1 px-2 text-[10.5px] leading-4 text-slate-500">
+                {dirty && <span title="Alterações não salvas" className="text-amber-400">●</span>}
+                <span className="mono truncate" title={fileName ?? "Ainda não salvo em arquivo"}>
+                  {fileName ?? "não salvo em arquivo"}
+                </span>
+              </div>
+            </div>
+            <div className="mx-1 h-6 w-px shrink-0 bg-slate-800" />
+            <IconBtn title="Novo diagrama (fecha o atual)" onClick={closeProject}>
+              <FilePlus size={16} />
+            </IconBtn>
+            <IconBtn title="Abrir arquivo .dverd de qualquer pasta" onClick={openFromDisk}>
+              <FolderOpen size={16} />
+            </IconBtn>
+            <IconBtn title="Diagramas salvos na pasta diagrams/ do projeto" onClick={openDialog}>
+              <Library size={16} />
+            </IconBtn>
+            <Btn primary onClick={() => save(false)} disabled={!tables.length} title={fileName ? `Salvar em ${fileName}` : "Escolher onde salvar"}>
               <Save size={14} /> Salvar
             </Btn>
-            <Btn onClick={openDialog}>
-              <FolderOpen size={14} /> Abrir
-            </Btn>
-            <Btn onClick={resync} disabled={!tables.length} title="Recarrega metadados e mostra o que mudou">
-              <RefreshCw size={14} /> Re-sincronizar
-            </Btn>
-            <Btn onClick={autoLayout} disabled={!tables.length}>
-              <LayoutGrid size={14} /> Organizar
-            </Btn>
+            <IconBtn title="Salvar como… (outro local ou nome)" onClick={() => save(true)} disabled={!tables.length}>
+              <SaveAll size={16} />
+            </IconBtn>
+            <IconBtn title="Fechar o arquivo atual" onClick={closeProject} disabled={!tables.length && !fileName}>
+              <XCircle size={16} />
+            </IconBtn>
+            <div className="mx-1 h-6 w-px shrink-0 bg-slate-800" />
+            <IconBtn title="Re-sincronizar: recarrega metadados e mostra o que mudou" onClick={resync} disabled={!tables.length}>
+              <RefreshCw size={16} />
+            </IconBtn>
+            <IconBtn title="Organizar automaticamente" onClick={autoLayout} disabled={!tables.length}>
+              <LayoutGrid size={16} />
+            </IconBtn>
             <div className="flex-1" />
-            <Btn onClick={() => download(`${slug(name)}.json`, JSON.stringify(buildFile(), null, 2), "application/json")} disabled={!tables.length} title="Estrutura do diagrama">
-              <Download size={14} /> JSON
-            </Btn>
-            <Btn onClick={() => setDialog("markdown")} disabled={!tables.length}>
-              <Download size={14} /> Markdown
-            </Btn>
-            <Btn onClick={() => setDialog("mermaid")} disabled={!tables.length}>
-              <Download size={14} /> Mermaid
-            </Btn>
-            <Btn onClick={exportPng} disabled={!tables.length}>
-              <ImageIcon size={14} /> PNG
-            </Btn>
+            <ExportMenu
+              disabled={!tables.length}
+              items={[
+                { label: "Markdown", hint: "Documento legível, com Mermaid embutido", onClick: () => setDialog("markdown") },
+                { label: "Mermaid", hint: "Código erDiagram (.mmd)", onClick: () => setDialog("mermaid") },
+                { label: "PNG", hint: "Imagem do diagrama", onClick: exportPng },
+                { label: "JSON", hint: "Estrutura completa (.json)", onClick: () => download(`${slug(name)}.json`, JSON.stringify(buildFile(), null, 2), "application/json") },
+              ]}
+            />
           </div>
 
           {(busy || error) && (
@@ -645,7 +911,10 @@ function Inner() {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
+            onNodesChange={(c) => {
+              if (c.some((x) => x.type === "position" && x.dragging === false)) setPosVersion((v) => v + 1);
+              onNodesChange(c);
+            }}
             onNodeClick={(_, n) => setSelected(n.id)}
             onPaneClick={() => setSelected(null)}
             minZoom={0.05}
@@ -716,12 +985,26 @@ function Inner() {
         )}
       </div>
 
+      {ask && (
+        <RelatedPicker
+          display={ask.display}
+          items={ask.items}
+          cancelLabel={ask.afterAdd ? "Manter só a tabela" : "Cancelar"}
+          labelOf={(n) => entityMap.get(n)?.displayName ?? meta[n]?.displayName ?? n}
+          onCancel={() => setAsk(null)}
+          onConfirm={(names, twoLevels) => {
+            setAsk(null);
+            addTables(names, twoLevels ? 1 : 0, "Adicionando relacionadas…");
+          }}
+        />
+      )}
+
       {dialog === "open" && (
         <Modal title="Abrir diagrama" onClose={() => setDialog(null)}>
           <div className="space-y-2">
             {saved.map((s) => (
               <div key={s.file} className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 hover:border-indigo-500/60">
-                <button className="min-w-0 flex-1 text-left" onClick={async () => loadFile(await api.getDiagram(s.file))}>
+                <button className="min-w-0 flex-1 text-left" onClick={async () => (await canDiscard()) && loadFile(await api.getDiagram(s.file))}>
                   <div className="truncate text-slate-100">{s.name}</div>
                   <div className="text-[11px] text-slate-500">
                     {s.environment} · {s.tables} tabelas · {new Date(s.updatedAt).toLocaleString()}
@@ -730,7 +1013,7 @@ function Inner() {
                 <button
                   className="text-slate-600 hover:text-rose-400"
                   onClick={async () => {
-                    if (!window.confirm(`Excluir "${s.name}"?`)) return;
+                    if (!(await confirmAsk({ title: "Excluir diagrama", message: `Excluir "${s.name}" da pasta do projeto? Isso não pode ser desfeito.`, confirmLabel: "Excluir", danger: true }))) return;
                     await api.deleteDiagram(s.file);
                     setSaved(await api.listDiagrams());
                   }}
@@ -742,12 +1025,12 @@ function Inner() {
             {!saved.length && <div className="text-slate-500">Nenhum diagrama salvo ainda.</div>}
             <div className="pt-2">
               <Btn onClick={() => fileInput.current?.click()}>
-                <FolderOpen size={14} /> Importar arquivo .json
+                <FolderOpen size={14} /> Importar arquivo .dverd
               </Btn>
               <input
                 ref={fileInput}
                 type="file"
-                accept=".json,application/json"
+                accept=".dverd"
                 hidden
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
@@ -802,6 +1085,23 @@ function Inner() {
               ))}
             </div>
           )}
+        </Modal>
+      )}
+      {confirmState && (
+        <Modal title={confirmState.title} onClose={() => answerConfirm(false)}>
+          <p className="mb-5 text-slate-300">{confirmState.message}</p>
+          <div className="flex justify-end gap-2">
+            <Btn onClick={() => answerConfirm(false)}>Cancelar</Btn>
+            <button
+              autoFocus
+              onClick={() => answerConfirm(true)}
+              className={`flex shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-medium text-white ${
+                confirmState.danger ? "bg-rose-600 hover:bg-rose-500" : "bg-indigo-600 hover:bg-indigo-500"
+              }`}
+            >
+              {confirmState.confirmLabel}
+            </button>
+          </div>
         </Modal>
       )}
     </ActionsCtx.Provider>
