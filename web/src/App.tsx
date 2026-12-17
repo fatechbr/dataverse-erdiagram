@@ -260,6 +260,9 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [compact, setCompact] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  /** Long loads: shows a centered progress card. total 0 = still working out how many. */
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const onProgress = (done: number, total: number) => setProgress({ done, total });
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<null | "open" | "mermaid" | "markdown" | "diff">(null);
   const [saved, setSaved] = useState<SavedDiagramInfo[]>([]);
@@ -432,6 +435,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
     if (!env) return;
     setBusy(label);
     setError(null);
+    if (names.length > 3) setProgress({ done: 0, total: names.length });
     try {
       const visited = new Set(tables);
       const toAdd: string[] = [];
@@ -441,7 +445,8 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
       for (let level = 0; frontier.length; level++) {
         const need = frontier.filter((n) => !local[n]);
         if (need.length) {
-          const r = await api.batch(env, need);
+          if (level > 0) setBusy(`Loading ${need.length} related tables…`);
+          const r = await api.batch(env, need, false, need.length > 3 ? onProgress : undefined);
           r.entities.forEach((e) => (local[e.logicalName] = e));
           if (r.errors.length) setError(`Failed to load: ${r.errors.map((e) => e.name).join(", ")}`);
         }
@@ -460,6 +465,10 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
         if (toAdd.length + frontier.length > 120 && !(await confirmAsk({ title: "Many tables", message: `This will add more than ${toAdd.length + frontier.length} tables to the diagram. Continue?`, confirmLabel: "Continue" }))) break;
       }
       if (!toAdd.length) return;
+      if (toAdd.length > 3) {
+        setBusy(`Arranging ${toAdd.length} tables…`);
+        await new Promise((r) => setTimeout(r, 30)); // let the message paint before the layout runs
+      }
       // position only the new ones
       const all = [...tables, ...toAdd];
       const pos = layoutGraph(
@@ -481,6 +490,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
       fail(e);
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -506,16 +516,21 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
 
   const loadSolution = async (s: SolutionSummary) => {
     setBusy(`Reading solution ${s.friendlyName}…`);
+    setProgress({ done: 0, total: 0 });
     try {
       const names = await api.solutionEntities(env, s.id);
-      setSolution(s);
+      if (!names.length) {
+        setBusy(null);
+        setProgress(null);
+        return setError("The solution has no tables.");
+      }
+      await addTables(names, 0, `Loading ${names.length} tables from ${s.friendlyName}…`);
+      setSolution(s); // only now: the tables are in the diagram
       if (name === "New diagram") setName(s.friendlyName);
-      setBusy(null);
-      if (!names.length) return setError("The solution has no tables.");
-      await addTables(names, 0, `Loading ${names.length} tables from the solution…`);
     } catch (e) {
       fail(e);
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -672,8 +687,9 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   const resync = async () => {
     if (!tables.length) return;
     setBusy("Re-syncing with Dataverse…");
+    if (tables.length > 3) setProgress({ done: 0, total: tables.length });
     try {
-      const r = await api.batch(env, tables, true);
+      const r = await api.batch(env, tables, true, tables.length > 3 ? onProgress : undefined);
       const found: EntityDiff[] = [];
       for (const n of r.entities) {
         const d = diffEntity(meta[n.logicalName], n);
@@ -689,6 +705,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
       fail(e);
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -967,12 +984,33 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
                 { label: "Markdown", hint: "Readable document with embedded Mermaid", onClick: () => setDialog("markdown") },
                 { label: "Mermaid", hint: "erDiagram code (.mmd)", onClick: () => setDialog("mermaid") },
                 { label: "PNG", hint: "Diagram image", onClick: exportPng },
-                { label: "JSON", hint: "Estrutura completa (.json)", onClick: () => download(`${slug(name)}.json`, JSON.stringify(buildFile(), null, 2), "application/json") },
+                { label: "JSON", hint: "Full structure (.json)", onClick: () => download(`${slug(name)}.json`, JSON.stringify(buildFile(), null, 2), "application/json") },
               ]}
             />
           </div>
 
-          {(busy || error) && (
+          {busy && progress && (
+            <div className="absolute inset-0 z-30 grid place-items-center bg-canvas/50 backdrop-blur-[1px]" role="status" aria-live="polite">
+              <div className="w-[360px] max-w-[90%] rounded-2xl border border-slate-700 bg-slate-900/95 p-5 shadow-2xl">
+                <div className="flex items-center gap-2.5 text-[13px] text-slate-200">
+                  <Loader2 size={17} className="shrink-0 animate-spin text-indigo-400" />
+                  <span className="truncate">{busy}</span>
+                </div>
+                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                  {progress.total > 0 ? (
+                    <div className="h-full rounded-full bg-indigo-500 transition-[width] duration-200" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+                  ) : (
+                    <div className="h-full w-1/3 animate-pulse rounded-full bg-indigo-500" />
+                  )}
+                </div>
+                <div className="mt-2 text-right text-[11px] text-slate-400">
+                  {progress.total > 0 ? `${progress.done} of ${progress.total} tables` : "Finding the tables…"}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {((busy && !progress) || error) && (
             <div className="absolute bottom-4 left-1/2 z-20 flex max-w-[70%] -translate-x-1/2 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-2 shadow-xl">
               {busy ? <Loader2 size={15} className="animate-spin text-indigo-400" /> : <AlertTriangle size={15} className="text-amber-400" />}
               <span className={busy ? "text-slate-200" : "text-amber-200"}>{busy ?? error}</span>

@@ -32,13 +32,38 @@ const batchLimit = 300;
 /** When signed in through Microsoft (browser mode) metadata is read directly from Dataverse. */
 const direct = () => browserSession()?.client;
 
-async function batchDirect(c: NonNullable<ReturnType<typeof direct>>, names: string[], refresh: boolean) {
+type BatchResult = { entities: EntityMeta[]; errors: { name: string; error: string }[] };
+/** Called as tables arrive: (loaded so far, total). */
+export type Progress = (done: number, total: number) => void;
+
+async function batchDirect(c: NonNullable<ReturnType<typeof direct>>, names: string[], refresh: boolean, onProgress?: Progress) {
   const list = [...new Set(names)].slice(0, batchLimit);
-  const results = await Promise.allSettled(list.map((n) => c.getEntity(n, refresh)));
+  let done = 0;
+  onProgress?.(0, list.length);
+  const results = await Promise.allSettled(list.map((n) => c.getEntity(n, refresh).finally(() => onProgress?.(++done, list.length))));
   return {
     entities: results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
     errors: results.flatMap((r, i) => (r.status === "rejected" ? [{ name: list[i], error: String(r.reason?.message ?? r.reason) }] : [])),
   };
+}
+
+/** Local server: small chunks so the UI can show progress (the server limits concurrency itself). */
+async function batchServer(env: string, names: string[], refresh: boolean, onProgress?: Progress): Promise<BatchResult> {
+  const list = [...new Set(names)];
+  const chunks: string[][] = [];
+  for (let i = 0; i < list.length; i += 8) chunks.push(list.slice(i, i + 8));
+  let done = 0;
+  onProgress?.(0, list.length);
+  const parts = await Promise.all(
+    chunks.map((chunk) =>
+      req<BatchResult>(`/api/${env}/entities/batch`, { method: "POST", body: JSON.stringify({ names: chunk, refresh }) }).then((r) => {
+        done += chunk.length;
+        onProgress?.(done, list.length);
+        return r;
+      }),
+    ),
+  );
+  return { entities: parts.flatMap((p) => p.entities), errors: parts.flatMap((p) => p.errors) };
 }
 
 export const api = {
@@ -59,13 +84,8 @@ export const api = {
     direct() ? direct()!.solutionEntities(id) : req<string[]>(`/api/${env}/solutions/${id}/entities`),
   entity: (env: string, name: string, refresh = false) =>
     direct() ? direct()!.getEntity(name, refresh) : req<EntityMeta>(`/api/${env}/entity/${encodeURIComponent(name)}${refresh ? "?refresh=1" : ""}`),
-  batch: (env: string, names: string[], refresh = false) =>
-    direct()
-      ? batchDirect(direct()!, names, refresh)
-      : req<{ entities: EntityMeta[]; errors: { name: string; error: string }[] }>(`/api/${env}/entities/batch`, {
-          method: "POST",
-          body: JSON.stringify({ names, refresh }),
-        }),
+  batch: (env: string, names: string[], refresh = false, onProgress?: Progress): Promise<BatchResult> =>
+    direct() ? batchDirect(direct()!, names, refresh, onProgress) : batchServer(env, names, refresh, onProgress),
   listDiagrams: () => req<SavedDiagramInfo[]>("/api/diagrams"),
   getDiagram: (file: string) => req<DiagramFile>(`/api/diagrams/${encodeURIComponent(file)}`),
   saveDiagram: (file: string, d: DiagramFile) =>
