@@ -18,7 +18,13 @@ import {
   AlertTriangle,
   ChevronDown,
   CheckCircle2,
+  Boxes,
   FilePlus,
+  SlidersHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Server,
   Moon,
   Sun,
   Settings,
@@ -213,6 +219,14 @@ function Inner() {
   const [tables, setTables] = useState<string[]>([]);
   const [meta, setMeta] = useState<Record<string, EntityMeta>>({});
   const [settings, setSettings] = useState<DiagramSettings>(DEFAULT_SETTINGS);
+  // ---- barra lateral retrátil: fixa (aberta) ou oculta com expansão ao passar o mouse ----
+  const [pinned, setPinned] = useState(() => localStorage.getItem("sidebarPinned") !== "false");
+  const [hover, setHover] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const expanded = pinned || hover || typing;
+  useEffect(() => localStorage.setItem("sidebarPinned", String(pinned)), [pinned]);
+  const isField = (t: EventTarget) => ["INPUT", "SELECT", "TEXTAREA"].includes((t as HTMLElement).tagName);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
@@ -717,7 +731,40 @@ function Inner() {
     <ActionsCtx.Provider value={actions}>
       <div className="flex h-full">
         {/* Sidebar */}
-        <aside className="flex w-[340px] shrink-0 flex-col border-r border-slate-800 bg-surface">
+        <div
+          className={`relative shrink-0 transition-[width] duration-200 ${pinned ? "w-[340px]" : "w-12"}`}
+          onMouseEnter={() => {
+            window.clearTimeout(hoverTimer.current);
+            setHover(true);
+          }}
+          onMouseLeave={() => {
+            window.clearTimeout(hoverTimer.current);
+            hoverTimer.current = window.setTimeout(() => setHover(false), 250);
+          }}
+          onFocusCapture={(e) => isField(e.target) && setTyping(true)}
+          onBlurCapture={(e) => isField(e.target) && setTyping(false)}
+        >
+        <aside
+          className={`flex h-full flex-col overflow-hidden border-r border-slate-800 bg-surface transition-[width] duration-200 ${
+            pinned ? "w-[340px]" : `absolute left-0 top-0 z-40 ${expanded ? "w-[340px] shadow-2xl shadow-black/50" : "w-12"}`
+          }`}
+        >
+          {!expanded && (
+            <div className="flex flex-col items-center gap-3 py-3 text-slate-400">
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
+                <LayoutGrid size={16} />
+              </div>
+              <button title="Fixar menu aberto" aria-label="Fixar menu aberto" onClick={() => setPinned(true)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-800">
+                <PanelLeftOpen size={16} />
+              </button>
+              <div className="my-1 h-px w-6 bg-slate-800" />
+              <Server size={16} />
+              <Search size={16} />
+              <Boxes size={16} />
+              <SlidersHorizontal size={16} />
+            </div>
+          )}
+          <div className={expanded ? "flex min-h-0 w-[340px] flex-1 flex-col" : "hidden"}>
           <div className="border-b border-slate-800 px-4 py-3">
             <div className="flex items-center gap-2">
               <div className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
@@ -734,6 +781,14 @@ function Inner() {
                 className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
               >
                 {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
+              <button
+                title={pinned ? "Ocultar menu (abre ao passar o mouse)" : "Fixar menu aberto"}
+                aria-label={pinned ? "Ocultar menu" : "Fixar menu"}
+                onClick={() => setPinned((p) => !p)}
+                className="grid h-8 w-8 place-items-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
+              >
+                {pinned ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
               </button>
             </div>
           </div>
@@ -825,7 +880,9 @@ function Inner() {
               )}
             </Section>
           </div>
+          </div>
         </aside>
+        </div>
 
         {/* Canvas */}
         <main className="relative min-w-0 flex-1">
