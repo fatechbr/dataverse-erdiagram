@@ -3,7 +3,7 @@ import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } f
 import { ChevronDown, ChevronRight, Globe, Group, KeyRound, Maximize2, Minimize2, Plus, Workflow, X } from "lucide-react";
 import type { ColumnMeta, DiagramSettings, EntityMeta } from "../../../shared/types";
 import { CHOICE_TYPES, isPolymorphic, LOOKUP_TYPES, visibleColumns } from "../lib/diagram";
-import { clampHandleY } from "../lib/handleY";
+import { spreadHandleYs } from "../lib/handleY";
 
 export interface NodeData extends Record<string, unknown> {
   meta: EntityMeta;
@@ -57,8 +57,7 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
   const measure = useCallback(() => {
     const list = listRef.current;
     if (!list) return;
-    const next: Record<string, number> = {};
-    for (const [name, el] of rowRefs.current) next[name] = clampHandleY(list.offsetTop, el.offsetTop + 14, list.scrollTop, list.clientHeight);
+    const next = spreadHandleYs(list.offsetTop, [...rowRefs.current].map(([name, el]) => ({ name, rowMid: el.offsetTop + 14 })), list.scrollTop, list.clientHeight);
     setHandleY((prev) => {
       const keys = Object.keys(next);
       return keys.length === Object.keys(prev).length && keys.every((k) => prev[k] === next[k]) ? prev : next;
