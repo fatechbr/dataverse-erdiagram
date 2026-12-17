@@ -61,11 +61,13 @@ import { Autocomplete } from "./components/Autocomplete";
 import { EnvManager } from "./components/EnvManager";
 import { Btn, Check, Modal } from "./components/ui";
 import { ActionsCtx, TableNode, type TableFlowNode } from "./components/TableNode";
+import { SelfLoopEdge } from "./components/SelfLoopEdge";
 import { BASE_TABLES, buildEdges, DEFAULT_SETTINGS, diffEntity, isPolymorphic, visibleColumns, type EntityDiff } from "./lib/diagram";
 import { download, toMarkdown, toMermaid } from "./lib/export";
 import { layoutGraph } from "./lib/layout";
 
 const nodeTypes = { table: TableNode };
+const edgeTypes = { selfLoop: SelfLoopEdge };
 const slug = (s: string) => s.trim().replace(/[^a-zA-Z0-9_\-. ]+/g, "_").replace(/\s+/g, "-") || "diagram";
 
 function IconBtn({ children, onClick, disabled, title }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; title: string }) {
@@ -263,6 +265,11 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   const [ignoreBase, setIgnoreBase] = useState(true);
   const [colSearch, setColSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  /** Relationship line whose details are shown on the right (exclusive with the selected table). */
+  const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
+  useEffect(() => {
+    if (selected) setSelectedEdge(null);
+  }, [selected]);
   /** Canvas mode: dragging the background moves the canvas ("pan") or draws a selection box ("select"). */
   const [selectMode, setSelectMode] = useState(() => localStorage.getItem("dverd.selectMode") === "1");
   useEffect(() => localStorage.setItem("dverd.selectMode", selectMode ? "1" : "0"), [selectMode]);
@@ -393,27 +400,38 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   };
 
   const xs = useMemo(() => new Map(nodes.map((n) => [n.id, n.position.x])), [nodes]);
+  /** Self-relationships (table -> same table) get their own loop index, so each loop is drawn at its own distance. */
+  const loops = useMemo(() => {
+    const byTable = new Map<string, string[]>();
+    for (const e of diagramEdges) if (e.source === e.target) byTable.set(e.source, [...(byTable.get(e.source) ?? []), e.id]);
+    const out = new Map<string, { loopIndex: number; loopCount: number }>();
+    for (const ids of byTable.values()) ids.forEach((id, i) => out.set(id, { loopIndex: i, loopCount: ids.length }));
+    return out;
+  }, [diagramEdges]);
+
   const edges: Edge[] = useMemo(
     () =>
       diagramEdges.map((e) => {
-        const dim = selected && e.source !== selected && e.target !== selected;
+        const loop = loops.get(e.id);
+        const dim = selectedEdge ? e.id !== selectedEdge : selected && e.source !== selected && e.target !== selected;
         const color = e.kind === "N:N" ? "#34d399" : e.polymorphic ? "#f59e0b" : "#8b5cf6";
         return {
           id: e.id,
           source: e.source,
           target: e.target,
           ...handlesFor(e, xs),
-          type: "default",
+          type: loop ? "selfLoop" : "default",
+          data: loop,
           label: e.kind === "N:N" ? e.label : `N:1 · ${e.label}`,
           labelBgPadding: [6, 3] as [number, number],
           labelBgBorderRadius: 6,
-          animated: !dim && !!selected,
-          style: { stroke: color, strokeWidth: dim ? 1 : 1.8, opacity: dim ? 0.18 : 1, strokeDasharray: e.polymorphic || e.kind === "N:N" ? "6 4" : undefined },
+          animated: !dim && (!!selected || !!selectedEdge),
+          style: { stroke: color, strokeWidth: dim ? 1 : e.id === selectedEdge ? 3 : 1.8, opacity: dim ? 0.18 : 1, strokeDasharray: e.polymorphic || e.kind === "N:N" ? "6 4" : undefined },
           markerEnd: { type: MarkerType.ArrowClosed, color },
           markerStart: e.kind === "N:N" ? { type: MarkerType.ArrowClosed, color } : undefined,
         };
       }),
-    [diagramEdges, selected, xs],
+    [diagramEdges, selected, selectedEdge, xs, loops],
   );
 
   // ---- multi-selection ----
@@ -490,6 +508,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
       setNodes((ns) => (ns.some((n) => n.selected) ? ns.map((n) => ({ ...n, selected: false })) : ns));
+      setSelectedEdge(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -892,6 +911,22 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
       .slice(0, 80);
   }, [sel, inDiagram, incomingQ]);
 
+  /** Details of the selected relationship line: both tables, the lookup column and the Dataverse relationship. */
+  const edgeInfo = useMemo(() => {
+    const e = selectedEdge ? diagramEdges.find((x) => x.id === selectedEdge) : undefined;
+    if (!e) return undefined;
+    const src = meta[e.source];
+    const tgt = meta[e.target];
+    const column = e.column ? src?.columns.find((c) => c.logicalName === e.column) : undefined;
+    const rel =
+      e.kind === "N:N"
+        ? src?.relationships.find((r) => `nn:${r.schemaName}` === e.id)
+        : [...(src?.relationships ?? []), ...(tgt?.relationships ?? [])].find(
+            (r) => r.kind !== "N:N" && r.referencingEntity === e.source && r.referencedEntity === e.target && r.referencingAttribute === e.column,
+          );
+    return { e, src, tgt, column, rel };
+  }, [selectedEdge, diagramEdges, meta]);
+
   const set = <K extends keyof DiagramSettings>(k: K, v: DiagramSettings[K]) => setSettings((s) => ({ ...s, [k]: v }));
 
   return (
@@ -1233,6 +1268,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={(c) => {
               if (c.some((x) => x.type === "position" && x.dragging === false)) setPosVersion((v) => v + 1);
               onNodesChange(c);
@@ -1241,7 +1277,11 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
               if (e.ctrlKey || e.metaKey || e.shiftKey) return; // adding to a multi-selection
               setSelected(n.id);
             }}
-            onPaneClick={() => setSelected(null)}
+            onEdgeClick={(_, e) => {
+              setSelected(null);
+              setSelectedEdge(e.id);
+            }}
+            onPaneClick={() => (setSelected(null), setSelectedEdge(null))}
             onSelectionChange={onSelectionChange}
             selectionOnDrag={selectMode}
             panOnDrag={selectMode ? [1, 2] : [0, 1]}
@@ -1315,6 +1355,82 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
             </div>
           </aside>
         )}
+
+        {/* Selected relationship details */}
+        {!sel && edgeInfo && (() => {
+          const { e, src, tgt, column, rel } = edgeInfo;
+          const color = e.kind === "N:N" ? "#34d399" : e.polymorphic ? "#f59e0b" : "#8b5cf6";
+          const kindLabel = e.kind === "N:N" ? "Many-to-many (N:N)" : "Many-to-one (N:1)";
+          const TableLink = ({ role, name, m }: { role: string; name: string; m?: EntityMeta }) => (
+            <button onClick={() => setSelected(name)} title="Show this table's details" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-slate-800">
+              <span className="min-w-0">
+                <span className="block text-[10px] uppercase tracking-wide text-slate-500">{role}</span>
+                <span className="block truncate text-[12.5px] text-slate-200">{m?.displayName ?? name}</span>
+                <span className="mono block truncate text-[10.5px] text-slate-500">{name}</span>
+              </span>
+              <span className="text-indigo-400">›</span>
+            </button>
+          );
+          const Row = ({ k, v }: { k: string; v?: React.ReactNode }) => (
+            <div>
+              {k}: <span className="mono text-slate-200">{v ?? "-"}</span>
+            </div>
+          );
+          return (
+            <aside className="flex w-[300px] shrink-0 flex-col border-l border-slate-800 bg-surface">
+              <div className="border-b border-slate-800 px-4 py-3">
+                <div className="flex items-start justify-between">
+                  <div className="min-w-0">
+                    <div className="truncate text-[14px] font-semibold text-strong">{column?.displayName ?? rel?.schemaName ?? e.label}</div>
+                    <div className="mono truncate text-[11px] text-slate-400">{rel?.schemaName ?? e.label}</div>
+                  </div>
+                  <button onClick={() => setSelectedEdge(null)} className="text-slate-500 hover:text-strong">
+                    <X size={15} />
+                  </button>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                  <span className="rounded px-2 py-0.5" style={{ background: `${color}26`, color }}>{kindLabel}</span>
+                  {e.polymorphic && <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-400">polymorphic</span>}
+                  {e.required && <span className="rounded bg-rose-500/15 px-2 py-0.5 text-rose-300">required</span>}
+                  {rel && <span className="rounded bg-slate-900 px-2 py-0.5 text-slate-400">{rel.isCustom ? "custom" : "system"}</span>}
+                </div>
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <Section title="Tables">
+                  <div className="space-y-0.5">
+                    <TableLink role={e.kind === "N:N" ? "Table 1" : "Referencing (many)"} name={e.source} m={src} />
+                    <TableLink role={e.kind === "N:N" ? "Table 2" : "Referenced (one)"} name={e.target} m={tgt} />
+                  </div>
+                </Section>
+                {e.kind === "N:1" && (
+                  <Section title="Lookup column">
+                    <div className="space-y-1 text-[11.5px] text-slate-400">
+                      <Row k="Column" v={e.column} />
+                      <Row k="Display name" v={column?.displayName} />
+                      <Row k="Type" v={column?.type} />
+                      <Row k="Requirement" v={column?.required} />
+                      {column?.targets && column.targets.length > 1 && <Row k="Targets" v={column.targets.join(", ")} />}
+                    </div>
+                  </Section>
+                )}
+                <Section title="Relationship">
+                  <div className="space-y-1 text-[11.5px] text-slate-400">
+                    <Row k="Schema name" v={rel?.schemaName} />
+                    {e.kind === "N:N" ? (
+                      <Row k="Intersect table" v={rel?.intersectEntity} />
+                    ) : (
+                      <>
+                        <Row k="Referencing" v={rel ? `${rel.referencingEntity}.${rel.referencingAttribute}` : undefined} />
+                        <Row k="Referenced" v={rel?.referencedEntity} />
+                      </>
+                    )}
+                    {!rel && <div className="text-slate-500">Relationship metadata not found for this line.</div>}
+                  </div>
+                </Section>
+              </div>
+            </aside>
+          );
+        })()}
       </div>
 
       {ask && (
