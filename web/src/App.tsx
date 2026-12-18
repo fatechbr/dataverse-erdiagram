@@ -20,6 +20,12 @@ import {
   AlertTriangle,
   ChevronDown,
   CheckCircle2,
+  Code2,
+  Group,
+  Info,
+  Maximize2,
+  Minimize2,
+  Workflow,
   Boxes,
   FilePlus,
   SlidersHorizontal,
@@ -294,6 +300,23 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   const [codeFor, setCodeFor] = useState<string | null>(null);
   const [codeLang, setCodeLang] = useState<CodeLang>(() => (localStorage.getItem("dverd.codeLang") as CodeLang) || "csharp");
   const [codeOp, setCodeOp] = useState<CrudOp>("create");
+  /** Right-click menu of a table card (screen position). */
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; table: string } | null>(null);
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = () => setCtxMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("wheel", close, { passive: true });
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("wheel", close);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [ctxMenu]);
   useEffect(() => localStorage.setItem("dverd.codeLang", codeLang), [codeLang]);
   const [saved, setSaved] = useState<SavedDiagramInfo[]>([]);
   const [diffs, setDiffs] = useState<EntityDiff[]>([]);
@@ -737,6 +760,7 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
       },
       remove: removeTable,
       selectGroup,
+      code: (t: string) => setCodeFor(t),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [meta, settings, inDiagram, ignoreBase, tables, env, nodes, diagramEdges],
@@ -1376,6 +1400,10 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
               setSelectedEdge(e.id);
             }}
             onPaneClick={() => (setSelected(null), setSelectedEdge(null))}
+            onNodeContextMenu={(e, n) => {
+              e.preventDefault();
+              setCtxMenu({ x: e.clientX, y: e.clientY, table: n.id });
+            }}
             onSelectionChange={onSelectionChange}
             selectionOnDrag={selectMode}
             panOnDrag={selectMode ? [1, 2] : [0, 1]}
@@ -1412,6 +1440,13 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
                 <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-strong">{sel.columns.filter((c) => c.targets?.length).length}</div>lookups</div>
                 <div className="rounded bg-slate-900 py-1.5"><div className="text-[15px] text-strong">{sel.columns.filter((c) => isPolymorphic(c)).length}</div>polymorphic</div>
               </div>
+              <button
+                onClick={() => setCodeFor(sel.logicalName)}
+                title="Create, retrieve, update and delete samples for this table"
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-indigo-500"
+              >
+                <Code2 size={14} /> Generate CRUD code
+              </button>
             </div>
             <div className="flex-1 overflow-y-auto">
               <Section title={`References (${outgoingAll.length})`}>
@@ -1464,11 +1499,6 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
                   ))}
                   {!incoming.length && <div className="text-slate-500">Nothing new to add.</div>}
                 </div>
-              </Section>
-              <Section title="Code">
-                <Btn onClick={() => setCodeFor(sel.logicalName)} title="Create, retrieve, update and delete samples for this table">
-                  Generate CRUD code…
-                </Btn>
               </Section>
               <Section title="Display">
                 <Btn onClick={() => toggleCompact(sel.logicalName)}>
@@ -1643,6 +1673,52 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
           <pre className="mono max-h-[60vh] overflow-auto rounded-lg bg-black/40 p-3 text-[11.5px] text-slate-300">{dialog === "mermaid" ? mermaid : markdown}</pre>
         </Modal>
       )}
+
+      {ctxMenu && meta[ctxMenu.table] && (() => {
+        const t = ctxMenu.table;
+        const m = meta[t];
+        const run = (f: () => void) => () => (setCtxMenu(null), f());
+        const items: { icon: React.ReactNode; label: string; onClick: () => void; danger?: boolean; sep?: boolean }[] = [
+          { icon: <Code2 size={14} />, label: "Generate CRUD code…", onClick: run(() => setCodeFor(t)) },
+          { icon: <Info size={14} />, label: "Show details", onClick: run(() => selectTable(t)), sep: true },
+          { icon: <Group size={14} />, label: "Select group", onClick: run(() => selectGroup(t)) },
+          { icon: <Workflow size={14} />, label: "Expand lookups…", onClick: run(() => actions.expand(t)) },
+          compact.has(t)
+            ? { icon: <Maximize2 size={14} />, label: "Show columns", onClick: run(() => toggleCompact(t)) }
+            : { icon: <Minimize2 size={14} />, label: "Abstract (box only)", onClick: run(() => toggleCompact(t)) },
+          { icon: <X size={14} />, label: "Remove from diagram", onClick: run(() => removeTable(t)), danger: true, sep: true },
+        ];
+        const W = 230;
+        const H = 34 + items.length * 30;
+        const left = Math.min(ctxMenu.x, window.innerWidth - W - 8);
+        const top = Math.min(ctxMenu.y, window.innerHeight - H - 8);
+        return (
+          <div
+            role="menu"
+            className="fixed z-[90] w-[230px] overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 py-1 text-[12.5px] shadow-2xl backdrop-blur"
+            style={{ left, top }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div className="truncate px-3 pb-1.5 pt-1 text-[11px] text-slate-500">
+              {m.displayName} <span className="mono">· {t}</span>
+            </div>
+            {items.map((it) => (
+              <div key={it.label}>
+                {it.sep && <div className="my-1 border-t border-slate-800" />}
+                <button
+                  role="menuitem"
+                  onClick={it.onClick}
+                  className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-slate-800 ${it.danger ? "text-rose-300" : "text-slate-200"}`}
+                >
+                  <span className={it.danger ? "text-rose-400" : "text-slate-400"}>{it.icon}</span>
+                  {it.label}
+                </button>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {codeInput && (
         <Modal title={`CRUD code · ${codeInput.meta.displayName} (${codeInput.meta.logicalName})`} wide onClose={() => setCodeFor(null)}>

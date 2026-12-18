@@ -1,6 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Globe, Group, KeyRound, Maximize2, Minimize2, Plus, Workflow, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Code2, Globe, Group, KeyRound, Maximize2, Minimize2, Plus, Workflow, X } from "lucide-react";
 import type { ColumnMeta, DiagramSettings, EntityMeta } from "../../../shared/types";
 import { CHOICE_TYPES, isPolymorphic, LOOKUP_TYPES, visibleColumns } from "../lib/diagram";
 import { spreadHandleYs } from "../lib/handleY";
@@ -20,8 +20,10 @@ interface Actions {
   remove: (table: string) => void;
   /** Selects the table and every table connected to it, so the group can be dragged together. */
   selectGroup: (table: string) => void;
+  /** Opens the CRUD code generator for the table. */
+  code: (table: string) => void;
 }
-export const ActionsCtx = createContext<Actions>({ toggleCompact: () => {}, add: () => {}, expand: () => {}, remove: () => {}, selectGroup: () => {} });
+export const ActionsCtx = createContext<Actions>({ toggleCompact: () => {}, add: () => {}, expand: () => {}, remove: () => {}, selectGroup: () => {}, code: () => {} });
 
 const GROUP_TITLE = "Select group: this table and all tables connected to it (or double-click the header)";
 
@@ -99,6 +101,9 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
           <button title="Show columns" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.toggleCompact(id)}>
             <Maximize2 size={14} />
           </button>
+          <button title="Generate CRUD code (C#, Web API, Xrm.WebApi)" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.code(id)}>
+            <Code2 size={14} />
+          </button>
           <button title="Remove from diagram" className="nodrag text-slate-500 hover:text-rose-400" onClick={() => actions.remove(id)}>
             <X size={14} />
           </button>
@@ -139,6 +144,9 @@ function TableNodeImpl({ id, data, selected }: NodeProps<TableFlowNode>) {
         </button>
         <button title="Expand lookups (add referenced tables)" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.expand(id)}>
           <Workflow size={14} />
+        </button>
+        <button title="Generate CRUD code (C#, Web API, Xrm.WebApi)" className="nodrag text-slate-400 hover:text-indigo-300" onClick={() => actions.code(id)}>
+          <Code2 size={14} />
         </button>
         <button title="Remove from diagram" className="nodrag text-slate-500 hover:text-rose-400" onClick={() => actions.remove(id)}>
           <X size={14} />
