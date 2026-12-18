@@ -35,7 +35,6 @@ import {
   XCircle,
   Download,
   FolderOpen,
-  Image as ImageIcon,
   LayoutGrid,
   Loader2,
   RefreshCw,
@@ -592,18 +591,6 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   }, [nodes, diagramEdges, rf, settings]);
 
   // ---- add tables ----
-  const ensureMeta = async (names: string[], refresh = false): Promise<EntityMeta[]> => {
-    const need = refresh ? names : names.filter((n) => !meta[n]);
-    const got: EntityMeta[] = [];
-    if (need.length) {
-      const r = await api.batch(env, need, refresh);
-      got.push(...r.entities);
-      if (r.errors.length) setError(`Failed to load: ${r.errors.map((e) => `${e.name} (${e.error.slice(0, 80)})`).join("; ")}`);
-      setMeta((m) => ({ ...m, ...Object.fromEntries(r.entities.map((e) => [e.logicalName, e])) }));
-    }
-    return names.flatMap((n) => meta[n] ?? got.find((g) => g.logicalName === n) ?? []);
-  };
-
   const addTables = async (names: string[], withDepth = 0, label = "Loading tables…") => {
     if (!env) return;
     setBusy(label);

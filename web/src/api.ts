@@ -82,13 +82,9 @@ export const api = {
   solutions: (env: string) => (direct() ? direct()!.listSolutions() : req<SolutionSummary[]>(`/api/${env}/solutions`)),
   solutionEntities: (env: string, id: string) =>
     direct() ? direct()!.solutionEntities(id) : req<string[]>(`/api/${env}/solutions/${id}/entities`),
-  entity: (env: string, name: string, refresh = false) =>
-    direct() ? direct()!.getEntity(name, refresh) : req<EntityMeta>(`/api/${env}/entity/${encodeURIComponent(name)}${refresh ? "?refresh=1" : ""}`),
   batch: (env: string, names: string[], refresh = false, onProgress?: Progress): Promise<BatchResult> =>
     direct() ? batchDirect(direct()!, names, refresh, onProgress) : batchServer(env, names, refresh, onProgress),
   listDiagrams: () => req<SavedDiagramInfo[]>("/api/diagrams"),
   getDiagram: (file: string) => req<DiagramFile>(`/api/diagrams/${encodeURIComponent(file)}`),
-  saveDiagram: (file: string, d: DiagramFile) =>
-    req<{ ok: boolean }>(`/api/diagrams/${encodeURIComponent(file)}`, { method: "PUT", body: JSON.stringify(d) }),
   deleteDiagram: (file: string) => req<{ ok: boolean }>(`/api/diagrams/${encodeURIComponent(file)}`, { method: "DELETE" }),
 };

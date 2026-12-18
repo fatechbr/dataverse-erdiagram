@@ -1,6 +1,6 @@
 import dagre from "@dagrejs/dagre";
 
-export interface LayoutNode {
+interface LayoutNode {
   id: string;
   width: number;
   height: number;

@@ -36,7 +36,7 @@ export interface SolutionSummary {
   version?: string;
 }
 
-export interface OptionItem {
+interface OptionItem {
   value: number;
   label: string;
 }

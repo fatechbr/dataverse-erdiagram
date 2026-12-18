@@ -1,10 +1,10 @@
 import { BaseEdge, getSmoothStepPath, type Edge, type EdgeProps } from "@xyflow/react";
 
-export type SelfLoopData = { loopIndex: number; loopCount: number };
+type SelfLoopData = { loopIndex: number; loopCount: number };
 
 /** Gap between the table border and the first loop, and between neighbouring loops. */
-export const LOOP_BASE = 36;
-export const LOOP_STEP = 30;
+const LOOP_BASE = 36;
+const LOOP_STEP = 30;
 const LABEL_STEP = 24;
 
 /**

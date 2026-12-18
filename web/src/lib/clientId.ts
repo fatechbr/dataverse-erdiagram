@@ -3,13 +3,13 @@ export const isExtension = (): boolean =>
   /-extension:$/.test(location.protocol) && !!(globalThis as any).chrome?.runtime?.id;
 
 /** "Dataverse ER Diagram" app registration (multi-tenant, SPA redirect). Used by the website. */
-export const WEB_CLIENT_ID: string = import.meta.env.VITE_CLIENT_ID ?? "4c8a7ae3-e28c-443a-82e4-1bac889e7fcc";
+const WEB_CLIENT_ID: string = import.meta.env.VITE_CLIENT_ID ?? "4c8a7ae3-e28c-443a-82e4-1bac889e7fcc";
 
 /**
  * Well-known public client used by community Dataverse tools (e.g. Dataverse REST Builder),
  * with the redirect URI https://callbackurl. Used by the browser extension.
  */
-export const EXT_CLIENT_ID = "51f81489-12ee-4a9e-aaae-a2591f45987d";
+const EXT_CLIENT_ID = "51f81489-12ee-4a9e-aaae-a2591f45987d";
 
 export const defaultClientId = () => (isExtension() ? EXT_CLIENT_ID : WEB_CLIENT_ID);
 

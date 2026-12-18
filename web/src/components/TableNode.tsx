@@ -5,7 +5,7 @@ import type { ColumnMeta, DiagramSettings, EntityMeta } from "../../../shared/ty
 import { CHOICE_TYPES, isPolymorphic, LOOKUP_TYPES, visibleColumns } from "../lib/diagram";
 import { spreadHandleYs } from "../lib/handleY";
 
-export interface NodeData extends Record<string, unknown> {
+interface NodeData extends Record<string, unknown> {
   meta: EntityMeta;
   settings: DiagramSettings;
   inDiagram: Set<string>;
@@ -13,7 +13,7 @@ export interface NodeData extends Record<string, unknown> {
   compact: boolean;
 }
 
-export interface Actions {
+interface Actions {
   toggleCompact: (table: string) => void;
   add: (tables: string[]) => void;
   expand: (table: string) => void;
