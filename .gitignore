@@ -10,3 +10,7 @@ config.json.tmp
 diagrams/
 *.dverd
 .dataverse-rest-builder/
+
+# Google OAuth / service account credentials (never commit)
+client_secret_*.json
+*.iam.gserviceaccount.com.json

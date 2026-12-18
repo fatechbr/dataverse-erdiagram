@@ -71,3 +71,51 @@ jobs:
         with:
           files: dataverse-erdiagram-extension-*.zip
           generate_release_notes: true
+  # Uploads the tagged zip to the Chrome Web Store and submits it for review (Chrome Web Store API v2).
+  # Needs the repository secrets CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN and CWS_PUBLISHER_ID.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      EXTENSION_ID: jjndpcdncfcioefbcfifkdgaehbknemn
+      CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+      CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+      REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+      PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-zip
+      - name: Upload and publish to the Chrome Web Store
+        run: |
+          set -euo pipefail
+          for v in CLIENT_ID CLIENT_SECRET REFRESH_TOKEN PUBLISHER_ID; do
+            [ -n "${!v}" ] || { echo "::error::Missing secret CWS_$v"; exit 1; }
+          done
+          ZIP=$(ls dataverse-erdiagram-extension-*.zip)
+          ITEM="https://chromewebstore.googleapis.com/v2/publishers/$PUBLISHER_ID/items/$EXTENSION_ID"
+
+          TOKEN=$(curl -sSf https://oauth2.googleapis.com/token \
+            --data-urlencode "client_id=$CLIENT_ID" --data-urlencode "client_secret=$CLIENT_SECRET" \
+            --data-urlencode "refresh_token=$REFRESH_TOKEN" -d grant_type=refresh_token | jq -r .access_token)
+          echo "::add-mask::$TOKEN"
+          AUTH="Authorization: Bearer $TOKEN"
+
+          echo "Uploading $ZIP"
+          RESP=$(curl -sS -H "$AUTH" -X POST -T "$ZIP" \
+            "https://chromewebstore.googleapis.com/upload/v2/publishers/$PUBLISHER_ID/items/$EXTENSION_ID:upload")
+          echo "$RESP"
+          STATE=$(echo "$RESP" | jq -r '.uploadState // empty')
+          for i in $(seq 1 30); do
+            [ "$STATE" = "IN_PROGRESS" ] || break
+            sleep 10
+            STATE=$(curl -sSf -H "$AUTH" "$ITEM:fetchStatus" | jq -r '.lastAsyncUploadState // empty')
+            echo "Upload state: $STATE"
+          done
+          [ "$STATE" = "SUCCEEDED" ] || { echo "::error::Upload did not succeed (state: ${STATE:-none}). The version in the tag must be higher than the one in the store."; exit 1; }
+
+          echo "Submitting for review"
+          curl -sS --fail-with-body -H "$AUTH" -X POST -H "Content-Length: 0" "$ITEM:publish"
+          echo
+          curl -sSf -H "$AUTH" "$ITEM:fetchStatus" | jq .
