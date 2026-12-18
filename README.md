@@ -55,11 +55,10 @@ The website signs in with MSAL (authorization code + PKCE) using the multi-tenan
 For app-only access with client credentials. Each environment needs an application user.
 
 ```bash
-cp config.example.json config.json   # add your environments, or create them from the UI
-npm run dev                           # API on :3001, web on http://localhost:5173
+npm run dev   # API on :3001, web on http://localhost:5173
 ```
 
-On the start page open **Advanced** and choose **Use the local server and its config.json instead**. `config.json` is ignored by Git.
+On the start page open **Advanced** and choose **Use the local server and its config.json instead**, then add your environments from the UI. They are saved in `config.json`, which is ignored by Git.
 
 ## Security
 
