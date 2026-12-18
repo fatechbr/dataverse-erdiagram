@@ -63,6 +63,7 @@ import { ActionsCtx, TableNode, type TableFlowNode } from "./components/TableNod
 import { SelfLoopEdge } from "./components/SelfLoopEdge";
 import { BASE_TABLES, buildEdges, DEFAULT_SETTINGS, diffEntity, isPolymorphic, visibleColumns, type EntityDiff } from "./lib/diagram";
 import { download, toMarkdown, toMermaid } from "./lib/export";
+import { generateCrud, needsRefresh, type CodeLang, type CrudOp, type CodegenInput } from "./lib/codegen";
 import { layoutGraph } from "./lib/layout";
 
 const nodeTypes = { table: TableNode };
@@ -285,8 +286,15 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
   /** Long loads: shows a centered progress card. total 0 = still working out how many. */
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const onProgress = (done: number, total: number) => setProgress({ done, total });
+  /** Loading the table and solution lists of an environment (null = still loading that list). */
+  const [envLoad, setEnvLoad] = useState<{ env: string; tables: number | null; solutions: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<null | "open" | "mermaid" | "markdown" | "diff">(null);
+  /** Table whose CRUD code is shown, plus the chosen language and operation. */
+  const [codeFor, setCodeFor] = useState<string | null>(null);
+  const [codeLang, setCodeLang] = useState<CodeLang>(() => (localStorage.getItem("dverd.codeLang") as CodeLang) || "csharp");
+  const [codeOp, setCodeOp] = useState<CrudOp>("create");
+  useEffect(() => localStorage.setItem("dverd.codeLang", codeLang), [codeLang]);
   const [saved, setSaved] = useState<SavedDiagramInfo[]>([]);
   const [diffs, setDiffs] = useState<EntityDiff[]>([]);
   const [incomingQ, setIncomingQ] = useState("");
@@ -353,14 +361,24 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
     setEntities([]);
     setSolutions([]);
     setSolution(undefined);
-    setBusy("Loading tables and solutions from " + env + "…");
-    Promise.all([api.entities(env), api.solutions(env)])
-      .then(([e, s]) => {
-        setEntities(e);
-        setSolutions(s);
-      })
-      .catch(fail)
-      .finally(() => setBusy(null));
+    let live = true; // ignores a slow answer from an environment the user already left
+    setEnvLoad({ env, tables: null, solutions: null });
+    const tablesReq = api.entities(env).then((e) => {
+      if (!live) return;
+      setEntities(e);
+      setEnvLoad((l) => l && { ...l, tables: e.length });
+    });
+    const solutionsReq = api.solutions(env).then((s) => {
+      if (!live) return;
+      setSolutions(s);
+      setEnvLoad((l) => l && { ...l, solutions: s.length });
+    });
+    Promise.all([tablesReq, solutionsReq])
+      .catch((e) => live && fail(e))
+      .finally(() => live && setEnvLoad(null));
+    return () => {
+      live = false;
+    };
   }, [env, envEpoch]);
 
   const envInfo = envs.find((e) => e.name === env);
@@ -954,6 +972,19 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
     return { e, src, tgt, column, rel };
   }, [selectedEdge, diagramEdges, meta]);
 
+  /** Input of the CRUD code generator: the table, the columns shown on its card, and how to find entity set names. */
+  const codeInput = useMemo((): CodegenInput | undefined => {
+    const m = codeFor ? meta[codeFor] : undefined;
+    if (!m) return undefined;
+    return {
+      meta: m,
+      columns: visibleColumns(m, settings),
+      entitySetOf: (t) => meta[t]?.entitySetName ?? entityMap.get(t)?.entitySetName,
+      orgUrl: orgUrl ?? envInfo?.url,
+    };
+  }, [codeFor, meta, settings, entityMap, orgUrl, envInfo]);
+  const code = useMemo(() => (codeInput ? generateCrud(codeLang, codeOp, codeInput) : ""), [codeInput, codeLang, codeOp]);
+
   const set = <K extends keyof DiagramSettings>(k: K, v: DiagramSettings[K]) => setSettings((s) => ({ ...s, [k]: v }));
 
   return (
@@ -1269,6 +1300,42 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
             </div>
           )}
 
+          {envLoad && !(busy && progress) && (() => {
+            const steps = [
+              { label: "Tables", count: envLoad.tables },
+              { label: "Solutions", count: envLoad.solutions },
+            ];
+            const done = steps.filter((s) => s.count !== null).length;
+            return (
+              <div className="absolute inset-0 z-30 grid place-items-center bg-canvas/50 backdrop-blur-[1px]" role="status" aria-live="polite">
+                <div className="w-[360px] max-w-[90%] rounded-2xl border border-slate-700 bg-slate-900/95 p-5 shadow-2xl">
+                  <div className="flex items-center gap-2.5 text-[13px] text-slate-200">
+                    <Loader2 size={17} className="shrink-0 animate-spin text-indigo-400" />
+                    <span className="truncate">Loading {envLoad.env}…</span>
+                  </div>
+                  <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                    {done ? (
+                      <div className="h-full rounded-full bg-indigo-500 transition-[width] duration-300" style={{ width: `${(done / steps.length) * 100}%` }} />
+                    ) : (
+                      <div className="h-full w-1/3 animate-pulse rounded-full bg-indigo-500" />
+                    )}
+                  </div>
+                  <div className="mt-3 space-y-1.5 text-[12px]">
+                    {steps.map((s) => (
+                      <div key={s.label} className="flex items-center justify-between">
+                        <span className="flex items-center gap-2 text-slate-300">
+                          {s.count === null ? <Loader2 size={13} className="animate-spin text-slate-500" /> : <CheckCircle2 size={13} className="text-emerald-400" />}
+                          {s.label}
+                        </span>
+                        <span className="text-slate-400">{s.count === null ? "loading…" : `${s.count} found`}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {((busy && !progress) || error) && (
             <div className="absolute bottom-4 left-1/2 z-20 flex max-w-[70%] -translate-x-1/2 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-2 shadow-xl">
               {busy ? <Loader2 size={15} className="animate-spin text-indigo-400" /> : <AlertTriangle size={15} className="text-amber-400" />}
@@ -1397,6 +1464,11 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
                   ))}
                   {!incoming.length && <div className="text-slate-500">Nothing new to add.</div>}
                 </div>
+              </Section>
+              <Section title="Code">
+                <Btn onClick={() => setCodeFor(sel.logicalName)} title="Create, retrieve, update and delete samples for this table">
+                  Generate CRUD code…
+                </Btn>
               </Section>
               <Section title="Display">
                 <Btn onClick={() => toggleCompact(sel.logicalName)}>
@@ -1569,6 +1641,44 @@ function Inner({ mode, user, orgUrl, onDisconnect }: AppProps) {
             )}
           </div>
           <pre className="mono max-h-[60vh] overflow-auto rounded-lg bg-black/40 p-3 text-[11.5px] text-slate-300">{dialog === "mermaid" ? mermaid : markdown}</pre>
+        </Modal>
+      )}
+
+      {codeInput && (
+        <Modal title={`CRUD code · ${codeInput.meta.displayName} (${codeInput.meta.logicalName})`} wide onClose={() => setCodeFor(null)}>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Segmented<CodeLang>
+              value={codeLang}
+              onChange={setCodeLang}
+              options={[
+                ["csharp", "C# SDK"],
+                ["webapi", "Web API"],
+                ["xrm", "Xrm.WebApi"],
+              ]}
+            />
+            <Segmented<CrudOp>
+              value={codeOp}
+              onChange={setCodeOp}
+              options={[
+                ["create", "Create"],
+                ["retrieve", "Retrieve"],
+                ["retrieveMultiple", "Retrieve multiple"],
+                ["update", "Update"],
+                ["delete", "Delete"],
+              ]}
+            />
+            <Btn primary onClick={() => navigator.clipboard.writeText(code)}>Copy</Btn>
+          </div>
+          <div className="mb-2 text-[11px] text-slate-500">
+            Uses the {codeInput.columns.length} columns shown on the card (change them with the column filters). Read-only columns are left out of create and update.
+          </div>
+          {codeLang !== "csharp" && needsRefresh(codeInput) && (
+            <div className="mb-2 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-200">
+              <AlertTriangle size={14} className="shrink-0" />
+              Some Web API names (entity sets / navigation properties) are missing from the cached metadata. Re-sync the diagram to fill them in.
+            </div>
+          )}
+          <pre className="mono max-h-[60vh] overflow-auto rounded-lg bg-black/40 p-3 text-[11.5px] text-slate-300">{code}</pre>
         </Modal>
       )}
 

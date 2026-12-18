@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test test/handleY.test.mjs"
+    "test": "node --test test/handleY.test.mjs test/codegen.test.mjs"
   },
   "dependencies": {
     "@azure/msal-browser": "^5.31.2",

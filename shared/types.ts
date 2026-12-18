@@ -26,6 +26,8 @@ export interface EntitySummary {
   schemaName: string;
   isCustom: boolean;
   metadataId: string;
+  /** Web API collection name, e.g. "contacts" (missing in lists cached before it was added) */
+  entitySetName?: string;
 }
 
 export interface SolutionSummary {
@@ -58,6 +60,9 @@ export interface ColumnMeta {
   isPrimaryId: boolean;
   isPrimaryName: boolean;
   required: "None" | "SystemRequired" | "ApplicationRequired" | "Recommended";
+  /** Can be set on create / update (missing in older snapshots: treat as true) */
+  validForCreate?: boolean;
+  validForUpdate?: boolean;
   maxLength?: number;
   format?: string;
   /** Lookup/Customer/Owner: target tables. More than one => polymorphic */
@@ -72,6 +77,8 @@ export interface RelationshipMeta {
   referencedEntity?: string;
   referencingEntity?: string;
   referencingAttribute?: string;
+  /** N:1 only: single-valued navigation property used by the Web API (@odata.bind), e.g. "parentcustomerid_account" */
+  navigationProperty?: string;
   /** For N:N */
   entity1?: string;
   entity2?: string;
@@ -86,6 +93,8 @@ export interface EntityMeta {
   isCustom: boolean;
   primaryIdAttribute: string;
   primaryNameAttribute?: string;
+  /** Web API collection name, e.g. "contacts" (missing in older snapshots) */
+  entitySetName?: string;
   columns: ColumnMeta[];
   /** All relationships the table takes part in */
   relationships: RelationshipMeta[];

@@ -101,7 +101,7 @@ export class DataverseClient {
   async listEntities(force = false): Promise<EntitySummary[]> {
     if (!force && this.entityList && Date.now() - this.entityList.at < TTL_MS) return this.entityList.value;
     const rows = await this.getAll(
-      `/EntityDefinitions?$select=LogicalName,SchemaName,DisplayName,IsCustomEntity,MetadataId&$filter=IsPrivate eq false`,
+      `/EntityDefinitions?$select=LogicalName,SchemaName,DisplayName,IsCustomEntity,MetadataId,EntitySetName&$filter=IsPrivate eq false`,
     );
     const value: EntitySummary[] = rows
       .map((r: any) => ({
@@ -110,6 +110,7 @@ export class DataverseClient {
         displayName: label(r.DisplayName) || r.LogicalName,
         isCustom: !!r.IsCustomEntity,
         metadataId: r.MetadataId,
+        entitySetName: r.EntitySetName,
       }))
       .sort((a, b) => a.logicalName.localeCompare(b.logicalName));
     this.entityList = { at: Date.now(), value };
@@ -163,9 +164,9 @@ export class DataverseClient {
 
     const [def, attrs, lookups, picklists, multis, statuses, states, bools, oneToMany, manyToOne, manyToMany] =
       await Promise.all([
-        this.get(`${base}?$select=LogicalName,SchemaName,DisplayName,IsCustomEntity,PrimaryIdAttribute,PrimaryNameAttribute`),
+        this.get(`${base}?$select=LogicalName,SchemaName,DisplayName,IsCustomEntity,PrimaryIdAttribute,PrimaryNameAttribute,EntitySetName`),
         this.getAll(
-          `${base}/Attributes?$select=LogicalName,SchemaName,DisplayName,AttributeTypeName,IsCustomAttribute,IsPrimaryId,IsPrimaryName,RequiredLevel,AttributeOf,IsValidForRead&$filter=AttributeOf eq null`,
+          `${base}/Attributes?$select=LogicalName,SchemaName,DisplayName,AttributeTypeName,IsCustomAttribute,IsPrimaryId,IsPrimaryName,RequiredLevel,AttributeOf,IsValidForRead,IsValidForCreate,IsValidForUpdate&$filter=AttributeOf eq null`,
         ),
         this.getAll(`${cast("LookupAttributeMetadata")}?$select=LogicalName,Targets`),
         this.getAll(`${cast("PicklistAttributeMetadata")}?$select=LogicalName&$expand=OptionSet`),
@@ -177,7 +178,7 @@ export class DataverseClient {
           `${base}/OneToManyRelationships?$select=SchemaName,ReferencedEntity,ReferencingEntity,ReferencingAttribute,IsCustomRelationship`,
         ),
         this.getAll(
-          `${base}/ManyToOneRelationships?$select=SchemaName,ReferencedEntity,ReferencingEntity,ReferencingAttribute,IsCustomRelationship`,
+          `${base}/ManyToOneRelationships?$select=SchemaName,ReferencedEntity,ReferencingEntity,ReferencingAttribute,ReferencingEntityNavigationPropertyName,IsCustomRelationship`,
         ),
         this.getAll(
           `${base}/ManyToManyRelationships?$select=SchemaName,Entity1LogicalName,Entity2LogicalName,IntersectEntityName,IsCustomRelationship`,
@@ -220,6 +221,8 @@ export class DataverseClient {
           isPrimaryId: !!a.IsPrimaryId,
           isPrimaryName: !!a.IsPrimaryName,
           required: a.RequiredLevel?.Value ?? "None",
+          validForCreate: a.IsValidForCreate !== false,
+          validForUpdate: a.IsValidForUpdate !== false,
         };
         const t = targets.get(a.LogicalName);
         if (t) col.targets = t.filter((x) => x && x !== "none");
@@ -249,6 +252,7 @@ export class DataverseClient {
         referencedEntity: r.ReferencedEntity,
         referencingEntity: r.ReferencingEntity,
         referencingAttribute: r.ReferencingAttribute,
+        navigationProperty: r.ReferencingEntityNavigationPropertyName,
         isCustom: !!r.IsCustomRelationship,
       });
     }
@@ -270,6 +274,7 @@ export class DataverseClient {
       isCustom: !!def.IsCustomEntity,
       primaryIdAttribute: def.PrimaryIdAttribute,
       primaryNameAttribute: def.PrimaryNameAttribute,
+      entitySetName: def.EntitySetName,
       columns,
       relationships: rels,
       fetchedAt: new Date().toISOString(),
